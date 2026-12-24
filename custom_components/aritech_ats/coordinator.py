@@ -439,18 +439,6 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             raise UpdateFailed("Not connected to panel")
         await self._client.uninhibit_zone(zone_num)
 
-    async def async_activate_output(self, output_num: int) -> None:
-        """Activate an output."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.activate_output(output_num)
-
-    async def async_deactivate_output(self, output_num: int) -> None:
-        """Deactivate an output."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.deactivate_output(output_num)
-
     async def async_activate_trigger(self, trigger_num: int) -> None:
         """Activate a trigger."""
         if not self._client:
