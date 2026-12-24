@@ -7,10 +7,10 @@
         "data": {
           "host": "Hôte",
           "port": "Port",
-          "encryption_key": "Clé de chiffrement (24 chiffres)"
+          "encryption_key": "Clé de chiffrement"
         },
         "data_description": {
-          "encryption_key": "La clé de chiffrement à 24 chiffres de votre centrale d'alarme"
+          "encryption_key": "La clé de chiffrement de votre centrale d'alarme (24, 36 ou 48 caractères)"
         }
       },
       "x500_auth": {

@@ -42,5 +42,5 @@ def get_entity_device_info(
         name=name,
         manufacturer=MANUFACTURER,
         model=model_map.get(entity_type, entity_type.title()),
-        via_device=(DOMAIN, coordinator.config_entry.entry_id),
+        **coordinator.via_panel_device(),
     )

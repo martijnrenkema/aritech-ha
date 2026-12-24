@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Poort",
-          "encryption_key": "Encryptiesleutel (24 cijfers)"
+          "encryption_key": "Encryptiesleutel"
         },
         "data_description": {
-          "encryption_key": "De 24-cijferige encryptiesleutel van uw alarmcentrale"
+          "encryption_key": "De encryptiesleutel van uw alarmcentrale (24, 36 of 48 tekens)"
         }
       },
       "x500_auth": {
