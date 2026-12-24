@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -31,8 +33,12 @@ from .const import (
     CONNECT_TIMEOUT,
     INITIALIZE_TIMEOUT,
 )
+from .helpers import is_login_rejected
 
 _LOGGER = logging.getLogger(__name__)
+
+# Key length selects AES-128/192/256 (24/36/48 characters)
+ENCRYPTION_KEY_PATTERN = re.compile(r"[0-9A-Za-z]{24}|[0-9A-Za-z]{36}|[0-9A-Za-z]{48}")
 
 # Step 1: Connection schema (host, port, encryption key)
 CONNECTION_SCHEMA = vol.Schema(
@@ -84,10 +90,10 @@ async def validate_connection(hass: HomeAssistant, data: dict[str, Any]) -> dict
     encryption_key = data[CONF_ENCRYPTION_KEY]
 
     # Validate encryption key format
-    if not encryption_key.isdigit():
-        raise vol.Invalid("Encryption key must contain only digits")
-    if len(encryption_key) != 24:
-        raise vol.Invalid("Encryption key must be exactly 24 digits")
+    if not ENCRYPTION_KEY_PATTERN.fullmatch(encryption_key):
+        raise vol.Invalid(
+            "Encryption key must be 24, 36 or 48 letters or digits"
+        )
 
     # Connect to panel to detect type (without login)
     client = AritechClient({
@@ -163,7 +169,7 @@ async def validate_full_connection(hass: HomeAssistant, data: dict[str, Any]) ->
         raise CannotConnect("Connection timed out") from err
     except Exception as err:
         _LOGGER.error("Failed to connect to Aritech panel: %s", err)
-        if "login" in str(err).lower() or "auth" in str(err).lower():
+        if is_login_rejected(err):
             raise InvalidAuth(f"Login failed: {err}") from err
         raise CannotConnect(f"Failed to connect: {err}") from err
     finally:
@@ -187,14 +193,17 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            # Outside the try block: the abort is an exception that must reach
+            # the flow manager. Checked first to avoid a needless panel login.
+            await self.async_set_unique_id(user_input[CONF_HOST], raise_on_progress=False)
+            self._abort_if_unique_id_configured()
+
             try:
+                user_input[CONF_ENCRYPTION_KEY] = user_input[CONF_ENCRYPTION_KEY].strip()
+
                 # Validate connection and detect panel type
                 self._panel_info = await validate_connection(self.hass, user_input)
                 self._connection_data = user_input
-
-                # Check if already configured
-                await self.async_set_unique_id(user_input[CONF_HOST])
-                self._abort_if_unique_id_configured()
 
                 # Route to appropriate auth step based on panel type
                 if self._panel_info["is_x700"]:
@@ -301,4 +310,45 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "panel_name": panel_name,
                 "panel_model": panel_model,
             },
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+        """Handle a panel that no longer accepts the stored credentials."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Ask for new credentials and try them on the panel."""
+        entry = self._get_reauth_entry()
+        is_x700 = entry.data.get(CONF_PANEL_TYPE) == PANEL_TYPE_X700
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            if not is_x700 and not user_input[CONF_PIN_CODE].isdigit():
+                errors["base"] = "invalid_pin"
+            else:
+                try:
+                    await validate_full_connection(self.hass, {**entry.data, **user_input})
+                except CannotConnect:
+                    errors["base"] = "cannot_connect"
+                except InvalidAuth:
+                    errors["base"] = "invalid_auth"
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.exception("Unexpected exception")
+                    errors["base"] = "unknown"
+                else:
+                    return self.async_update_reload_and_abort(entry, data_updates=user_input)
+
+        schema = X500_AUTH_SCHEMA
+        if is_x700:
+            schema = self.add_suggested_values_to_schema(
+                X700_AUTH_SCHEMA, {CONF_USERNAME: entry.data.get(CONF_USERNAME)}
+            )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"panel_name": entry.title},
         )

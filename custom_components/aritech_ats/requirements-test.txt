@@ -3,3 +3,5 @@ pytest>=7.0.0
 pytest-asyncio>=0.21.0
 pytest-homeassistant-custom-component>=0.13.0
 pytest-cov>=4.0.0
+# Keep in sync with manifest.json
+aritech-client>=0.6.4,<1.0

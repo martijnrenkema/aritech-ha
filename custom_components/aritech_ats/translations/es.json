@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Puerto",
-          "encryption_key": "Clave de cifrado (24 dígitos)"
+          "encryption_key": "Clave de cifrado"
         },
         "data_description": {
-          "encryption_key": "La clave de cifrado de 24 dígitos de su central de alarma"
+          "encryption_key": "La clave de cifrado de su central de alarma (24, 36 o 48 caracteres)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Su nombre de usuario del panel",
           "password": "Su contraseña del panel"
         }
+      },
+      "reauth_confirm": {
+        "title": "Volver a iniciar sesión en {panel_name}",
+        "description": "La central de alarma ya no acepta las credenciales guardadas. Introduzca las actuales.",
+        "data": {
+          "pin_code": "Código PIN",
+          "username": "Nombre de usuario",
+          "password": "Contraseña"
+        },
+        "data_description": {
+          "pin_code": "Su código PIN de la central de alarma",
+          "username": "Su nombre de usuario del panel",
+          "password": "Su contraseña del panel"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "Esta central de alarma ya está configurada",
-      "no_options": "Esta integración no tiene opciones configurables"
+      "no_options": "Esta integración no tiene opciones configurables",
+      "reauth_successful": "Se han guardado las nuevas credenciales"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Sin conexión con la central de alarma"
+    },
+    "arm_active_zones": {
+      "message": "No se puede armar, estas zonas están abiertas: {zones}"
+    },
+    "arm_faults": {
+      "message": "No se puede armar, estas zonas tienen un fallo: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "No se puede armar, estas zonas están inhibidas: {zones}"
+    },
+    "command_failed": {
+      "message": "La central de alarma no ha ejecutado la orden: {error}"
     }
   }
 }

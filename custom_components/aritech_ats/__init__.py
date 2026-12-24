@@ -4,12 +4,13 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from .const import DOMAIN, CONF_PANEL_TYPE, PANEL_TYPE_X500
+from .const import DOMAIN, MANUFACTURER, CONF_PANEL_TYPE, PANEL_TYPE_X500
 from .coordinator import AritechCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,17 +53,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     try:
         await coordinator.async_connect()
+    except ConfigEntryAuthFailed:
+        raise
     except Exception as err:
-        _LOGGER.error("Failed to connect to Aritech panel: %s", err)
-        err_str = str(err).lower()
-        if any(kw in err_str for kw in ("login", "auth", "credential", "password", "pin")):
-            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
-        raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
+        raise ConfigEntryNotReady(str(err)) from err
+
+    async def async_log_out(_event: Event) -> None:
+        await coordinator.async_disconnect()
+
+    # Some panels accept one session per user, so an open one blocks the next login
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_log_out)
+    )
+
+    # Register the panel device up front so child devices can link to it by id
+    panel_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=coordinator.panel_name or "Aritech Panel",
+        manufacturer=MANUFACTURER,
+        model=coordinator.panel_model or "ATS Panel",
+        sw_version=coordinator.firmware_version,
+    )
+    coordinator.panel_device_id = panel_device.id
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        await coordinator.async_disconnect()
+        raise
 
     return True
 

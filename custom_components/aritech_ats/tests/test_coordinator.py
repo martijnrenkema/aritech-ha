@@ -4,20 +4,25 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Add custom_components directory to path for proper package imports
-_custom_components_dir = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(_custom_components_dir))
+# Add the repository root to the path, so the tests use the same module as Home Assistant
+_repo_root = Path(__file__).parents[3]
+sys.path.insert(0, str(_repo_root))
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from aritech_ats.coordinator import AritechCoordinator, AritechData
+from aritech_client import AritechError, ErrorCode
+from aritech_client.client import StateResult
+
+from custom_components.aritech_ats.coordinator import AritechCoordinator, AritechData
 
 from .conftest import (
     MOCK_CONFIG,
@@ -47,11 +52,11 @@ async def test_coordinator_connect_success(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -75,7 +80,7 @@ async def test_coordinator_connect_failure(hass: HomeAssistant) -> None:
     entry = create_mock_config_entry(hass)
 
     with patch(
-        "aritech_ats.coordinator.AritechClient",
+        "custom_components.aritech_ats.coordinator.AritechClient",
         return_value=mock_client,
     ):
         coordinator = AritechCoordinator(hass, entry)
@@ -94,11 +99,11 @@ async def test_coordinator_disconnect(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -119,11 +124,11 @@ async def test_coordinator_get_areas(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -151,11 +156,11 @@ async def test_coordinator_get_zones(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -181,11 +186,11 @@ async def test_coordinator_get_area_state(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -210,11 +215,11 @@ async def test_coordinator_get_zone_state(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -238,11 +243,11 @@ async def test_coordinator_arm_area(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -261,11 +266,11 @@ async def test_coordinator_disarm_area(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -284,11 +289,11 @@ async def test_coordinator_inhibit_zone(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -307,11 +312,11 @@ async def test_coordinator_uninhibit_zone(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -322,52 +327,6 @@ async def test_coordinator_uninhibit_zone(hass: HomeAssistant) -> None:
         mock_client.uninhibit_zone.assert_called_once_with(1)
 
 
-async def test_coordinator_activate_output(hass: HomeAssistant) -> None:
-    """Test activating an output."""
-    mock_client = create_mock_client()
-    mock_monitor = create_mock_monitor()
-    entry = create_mock_config_entry(hass)
-
-    with (
-        patch(
-            "aritech_ats.coordinator.AritechClient",
-            return_value=mock_client,
-        ),
-        patch(
-            "aritech_ats.coordinator.AritechMonitor",
-            return_value=mock_monitor,
-        ),
-    ):
-        coordinator = AritechCoordinator(hass, entry)
-        await coordinator.async_connect()
-
-        await coordinator.async_activate_output(1)
-        mock_client.activate_output.assert_called_once_with(1)
-
-
-async def test_coordinator_deactivate_output(hass: HomeAssistant) -> None:
-    """Test deactivating an output."""
-    mock_client = create_mock_client()
-    mock_monitor = create_mock_monitor()
-    entry = create_mock_config_entry(hass)
-
-    with (
-        patch(
-            "aritech_ats.coordinator.AritechClient",
-            return_value=mock_client,
-        ),
-        patch(
-            "aritech_ats.coordinator.AritechMonitor",
-            return_value=mock_monitor,
-        ),
-    ):
-        coordinator = AritechCoordinator(hass, entry)
-        await coordinator.async_connect()
-
-        await coordinator.async_deactivate_output(1)
-        mock_client.deactivate_output.assert_called_once_with(1)
-
-
 async def test_coordinator_force_arm(hass: HomeAssistant) -> None:
     """Test force arm state management."""
     mock_client = create_mock_client()
@@ -376,11 +335,11 @@ async def test_coordinator_force_arm(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -406,11 +365,11 @@ async def test_coordinator_shutdown_flag(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -433,11 +392,11 @@ async def test_coordinator_connection_lost_sets_disconnected(hass: HomeAssistant
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -457,14 +416,14 @@ async def test_coordinator_command_not_connected(hass: HomeAssistant) -> None:
     entry = create_mock_config_entry(hass)
     coordinator = AritechCoordinator(hass, entry)
 
-    with pytest.raises(UpdateFailed, match="Not connected to panel"):
-        await coordinator.async_arm_area(1)
-
-    with pytest.raises(UpdateFailed, match="Not connected to panel"):
-        await coordinator.async_disarm_area(1)
-
-    with pytest.raises(UpdateFailed, match="Not connected to panel"):
-        await coordinator.async_inhibit_zone(1)
+    for command in (
+        coordinator.async_arm_area,
+        coordinator.async_disarm_area,
+        coordinator.async_inhibit_zone,
+    ):
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await command(1)
+        assert exc_info.value.translation_key == "not_connected"
 
 
 async def test_coordinator_get_nonexistent_state(hass: HomeAssistant) -> None:
@@ -486,11 +445,11 @@ async def test_coordinator_activate_trigger(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -509,11 +468,11 @@ async def test_coordinator_deactivate_trigger(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "aritech_ats.coordinator.AritechClient",
+            "custom_components.aritech_ats.coordinator.AritechClient",
             return_value=mock_client,
         ),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             return_value=mock_monitor,
         ),
     ):
@@ -527,9 +486,9 @@ async def test_coordinator_deactivate_trigger(hass: HomeAssistant) -> None:
 def _patch_client_and_monitor(clients: list[MagicMock]):
     """Patch client/monitor so every connect gets the next mock client."""
     return (
-        patch("aritech_ats.coordinator.AritechClient", side_effect=clients),
+        patch("custom_components.aritech_ats.coordinator.AritechClient", side_effect=clients),
         patch(
-            "aritech_ats.coordinator.AritechMonitor",
+            "custom_components.aritech_ats.coordinator.AritechMonitor",
             side_effect=lambda _client: create_mock_monitor(),
         ),
     )
@@ -659,3 +618,123 @@ async def test_coordinator_disconnect_stops_reconnect_loop(hass: HomeAssistant) 
         assert coordinator._reconnect_task is None
         assert coordinator._shutting_down is True
         assert coordinator.connected is False
+
+
+# =============================================================================
+# Panel errors while monitoring
+# =============================================================================
+
+PANEL_REFUSED = AritechError("Panel error: 0x00", code=ErrorCode.PANEL_ERROR, panel_error=0)
+
+
+async def _connect_and_get_error_handler(
+    coordinator: AritechCoordinator, monitor: MagicMock
+) -> Callable[[Exception], None]:
+    """Connect and return the callback the monitor uses to report errors."""
+    await coordinator.async_connect()
+    return monitor.on_error.call_args.args[0]
+
+
+async def test_coordinator_panel_error_resyncs_without_disconnect(hass: HomeAssistant) -> None:
+    """Test that a refused request keeps the connection and refreshes the states."""
+    client, monitor = create_mock_client(), create_mock_monitor()
+    active = MockZoneState(is_active=True)
+    client.get_zone_states.return_value = [StateResult(number=1, state=active, raw_hex="01")]
+    client.get_door_states.side_effect = PANEL_REFUSED
+
+    with (
+        patch("custom_components.aritech_ats.coordinator.AritechClient", return_value=client),
+        patch("custom_components.aritech_ats.coordinator.AritechMonitor", return_value=monitor),
+    ):
+        coordinator = AritechCoordinator(hass, create_mock_config_entry(hass))
+        on_error = await _connect_and_get_error_handler(coordinator, monitor)
+        assert coordinator.get_zone_state_obj(1).is_active is False
+
+        on_error(PANEL_REFUSED)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        assert coordinator.connected is True
+        assert coordinator._reconnect_task is None
+        client.disconnect.assert_not_awaited()
+        client.get_zone_states.assert_awaited_once_with([1, 2, 3])
+        # Doors are refused too, but the types after it are still read
+        client.get_filter_states.assert_awaited_once()
+
+        assert coordinator.get_zone_state_obj(1).is_active is True
+        # Without this the monitor would miss the zone closing again
+        assert monitor.zone_states[1] == {"state": active, "raw_hex": "01"}
+
+        await coordinator.async_disconnect()
+
+
+@pytest.mark.parametrize("kind", ["area", "zone"])
+async def test_coordinator_reconnects_when_alarm_state_is_unreadable(
+    hass: HomeAssistant, kind: str
+) -> None:
+    """Test that stale area or zone states are never shown as if they were current."""
+    client, monitor = create_mock_client(), create_mock_monitor()
+    getattr(client, f"get_{kind}_states").side_effect = PANEL_REFUSED
+
+    with (
+        patch("custom_components.aritech_ats.coordinator.AritechClient", return_value=client),
+        patch("custom_components.aritech_ats.coordinator.AritechMonitor", return_value=monitor),
+    ):
+        coordinator = AritechCoordinator(hass, create_mock_config_entry(hass))
+        coordinator._reconnect_delays = [300]
+        on_error = await _connect_and_get_error_handler(coordinator, monitor)
+
+        on_error(PANEL_REFUSED)
+        await asyncio.sleep(0.01)
+
+        assert coordinator.connected is False
+        assert coordinator._reconnect_task is not None
+
+        await coordinator.async_disconnect()
+
+
+async def test_coordinator_other_monitor_errors_reconnect(hass: HomeAssistant) -> None:
+    """Test that a real connection problem still leads to a reconnect."""
+    client, monitor = create_mock_client(), create_mock_monitor()
+
+    with (
+        patch("custom_components.aritech_ats.coordinator.AritechClient", return_value=client),
+        patch("custom_components.aritech_ats.coordinator.AritechMonitor", return_value=monitor),
+    ):
+        coordinator = AritechCoordinator(hass, create_mock_config_entry(hass))
+        coordinator._reconnect_delays = [300]
+        on_error = await _connect_and_get_error_handler(coordinator, monitor)
+
+        on_error(AritechError("Receive timeout", code=ErrorCode.TIMEOUT))
+        await asyncio.sleep(0)
+
+        assert coordinator.connected is False
+        client.get_area_states.assert_not_awaited()
+
+        await coordinator.async_disconnect()
+
+
+async def test_coordinator_panel_error_during_resync_reads_again(hass: HomeAssistant) -> None:
+    """Test that a change lost during a resync leads to one more resync."""
+    client, monitor = create_mock_client(), create_mock_monitor()
+
+    with (
+        patch("custom_components.aritech_ats.coordinator.AritechClient", return_value=client),
+        patch("custom_components.aritech_ats.coordinator.AritechMonitor", return_value=monitor),
+    ):
+        coordinator = AritechCoordinator(hass, create_mock_config_entry(hass))
+        on_error = await _connect_and_get_error_handler(coordinator, monitor)
+
+        async def fail_once(numbers: list[int]) -> list[StateResult]:
+            if client.get_filter_states.await_count == 1:
+                on_error(PANEL_REFUSED)
+                await asyncio.sleep(0.01)
+            return []
+
+        client.get_filter_states.side_effect = fail_once
+        on_error(PANEL_REFUSED)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        assert client.get_area_states.await_count == 2
+        assert coordinator.connected is True
+
+        await coordinator.async_disconnect()

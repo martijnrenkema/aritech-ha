@@ -4,9 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Add custom_components directory to path for proper package imports
-_custom_components_dir = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(_custom_components_dir))
+# Add the repository root to the path, so the tests use the same module as Home Assistant
+_repo_root = Path(__file__).parents[3]
+sys.path.insert(0, str(_repo_root))
 
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,7 +19,9 @@ from homeassistant.const import CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWO
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from aritech_ats.const import (
+from aritech_client import AritechError, ErrorCode
+
+from custom_components.aritech_ats.const import (
     CONF_ENCRYPTION_KEY,
     CONF_PIN_CODE,
     CONF_PANEL_TYPE,
@@ -28,7 +30,7 @@ from aritech_ats.const import (
     DEFAULT_PORT,
     DOMAIN,
 )
-from aritech_ats.config_flow import (
+from custom_components.aritech_ats.config_flow import (
     validate_connection,
     validate_full_connection,
     CannotConnect,
@@ -59,7 +61,7 @@ class TestValidateConnection:
         mock_client = create_mock_client(is_x700=False)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             result = await validate_connection(hass, MOCK_CONNECTION_CONFIG)
@@ -76,7 +78,7 @@ class TestValidateConnection:
         mock_client = create_mock_client(is_x700=True)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             result = await validate_connection(hass, MOCK_CONNECTION_CONFIG)
@@ -92,28 +94,44 @@ class TestValidateConnection:
         mock_client.connect.side_effect = Exception("Connection refused")
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             with pytest.raises(CannotConnect):
                 await validate_connection(hass, MOCK_CONNECTION_CONFIG)
 
     @pytest.mark.asyncio
-    async def test_invalid_encryption_key_not_digits(self, hass: HomeAssistant) -> None:
-        """Test validate_connection with non-digit encryption key."""
-        invalid_config = MOCK_CONNECTION_CONFIG.copy()
-        invalid_config[CONF_ENCRYPTION_KEY] = "abcdefghijklmnopqrstuvwx"
+    @pytest.mark.parametrize(
+        "key",
+        ["0123456789ABCDEFabcdef01", "0" * 36, "1A" * 24],
+    )
+    async def test_valid_encryption_key_formats(self, hass: HomeAssistant, key: str) -> None:
+        """Test validate_connection accepts 24/36/48 character alphanumeric keys."""
+        config = MOCK_CONNECTION_CONFIG.copy()
+        config[CONF_ENCRYPTION_KEY] = key
 
-        with pytest.raises(vol.Invalid, match="Encryption key must contain only digits"):
+        with patch(
+            "custom_components.aritech_ats.config_flow.AritechClient",
+            return_value=create_mock_client(),
+        ):
+            await validate_connection(hass, config)
+
+    @pytest.mark.asyncio
+    async def test_invalid_encryption_key_characters(self, hass: HomeAssistant) -> None:
+        """Test validate_connection with non-alphanumeric encryption key."""
+        invalid_config = MOCK_CONNECTION_CONFIG.copy()
+        invalid_config[CONF_ENCRYPTION_KEY] = "abcdefghijklmnopqrstuvw!"
+
+        with pytest.raises(vol.Invalid, match="Encryption key must be 24, 36 or 48"):
             await validate_connection(hass, invalid_config)
 
     @pytest.mark.asyncio
     async def test_invalid_encryption_key_wrong_length(self, hass: HomeAssistant) -> None:
         """Test validate_connection with wrong length encryption key."""
         invalid_config = MOCK_CONNECTION_CONFIG.copy()
-        invalid_config[CONF_ENCRYPTION_KEY] = "123456789012"
+        invalid_config[CONF_ENCRYPTION_KEY] = "1234567890123456789012345"
 
-        with pytest.raises(vol.Invalid, match="Encryption key must be exactly 24 digits"):
+        with pytest.raises(vol.Invalid, match="Encryption key must be 24, 36 or 48"):
             await validate_connection(hass, invalid_config)
 
 
@@ -126,7 +144,7 @@ class TestValidateFullConnection:
         mock_client = create_mock_client(is_x700=False)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             result = await validate_full_connection(hass, MOCK_X500_CONFIG)
@@ -143,7 +161,7 @@ class TestValidateFullConnection:
         mock_client = create_mock_client(is_x700=True)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             result = await validate_full_connection(hass, MOCK_X700_CONFIG)
@@ -155,13 +173,30 @@ class TestValidateFullConnection:
     async def test_auth_error_raises_invalid_auth(self, hass: HomeAssistant) -> None:
         """Test validate_full_connection raises InvalidAuth on authentication failure."""
         mock_client = create_mock_client()
-        mock_client.initialize.side_effect = Exception("Login failed: invalid credentials")
+        mock_client.initialize.side_effect = AritechError(
+            "Login failed - status code 0x01", code=ErrorCode.LOGIN_FAILED, status=1
+        )
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             with pytest.raises(InvalidAuth):
+                await validate_full_connection(hass, MOCK_X500_CONFIG)
+
+    @pytest.mark.asyncio
+    async def test_login_without_answer_is_not_an_auth_error(self, hass: HomeAssistant) -> None:
+        """Test that a login the panel never answered counts as a connection problem."""
+        mock_client = create_mock_client()
+        mock_client.initialize.side_effect = AritechError(
+            "Login failed - no response", code=ErrorCode.LOGIN_FAILED
+        )
+
+        with patch(
+            "custom_components.aritech_ats.config_flow.AritechClient",
+            return_value=mock_client,
+        ):
+            with pytest.raises(CannotConnect):
                 await validate_full_connection(hass, MOCK_X500_CONFIG)
 
     @pytest.mark.asyncio
@@ -172,7 +207,7 @@ class TestValidateFullConnection:
         mock_client.panel_model = None
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             result = await validate_full_connection(hass, MOCK_X500_CONFIG)
@@ -180,10 +215,6 @@ class TestValidateFullConnection:
         assert result["title"] == f"Aritech ({MOCK_HOST})"
 
 
-# The following tests require full integration setup with pytest-homeassistant-custom-component
-# They are skipped by default but can be run when the integration is properly loaded
-
-@pytest.mark.skip(reason="Requires full integration setup - integration must be loadable by HA")
 class TestConfigFlowIntegration:
     """Integration tests for config flow that require full HA setup."""
 
@@ -206,7 +237,7 @@ class TestConfigFlowIntegration:
         mock_client = create_mock_client(is_x700=False)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             # Step 1: Connection details
@@ -243,7 +274,7 @@ class TestConfigFlowIntegration:
         mock_client = create_mock_client(is_x700=True)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             # Step 1: Connection details
@@ -277,7 +308,7 @@ class TestConfigFlowIntegration:
         mock_client.connect.side_effect = Exception("Connection refused")
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             result = await hass.config_entries.flow.async_init(
@@ -297,7 +328,7 @@ class TestConfigFlowIntegration:
         mock_client = create_mock_client(is_x700=False)
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             # Step 1: Connection details (success)
@@ -311,10 +342,12 @@ class TestConfigFlowIntegration:
             assert result["step_id"] == "x500_auth"
 
             # Step 2: Auth fails
-            mock_client.initialize.side_effect = Exception("Login failed")
+            mock_client.initialize.side_effect = AritechError(
+                "Login failed - status code 0x01", code=ErrorCode.LOGIN_FAILED, status=1
+            )
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"],
-                {CONF_PIN_CODE: "wrong"},
+                {CONF_PIN_CODE: "9999"},
             )
 
         assert result["type"] == FlowResultType.FORM
@@ -329,7 +362,7 @@ class TestConfigFlowIntegration:
         mock_client = create_mock_client()
 
         with patch(
-            "aritech_ats.config_flow.AritechClient",
+            "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             # Create first entry

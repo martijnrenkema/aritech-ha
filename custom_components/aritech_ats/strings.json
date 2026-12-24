@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Port",
-          "encryption_key": "Encryption Key (24 digits)"
+          "encryption_key": "Encryption Key"
         },
         "data_description": {
-          "encryption_key": "The 24-digit encryption key for your alarm panel"
+          "encryption_key": "The encryption key of your alarm panel (24, 36 or 48 characters)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Your panel username",
           "password": "Your panel password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to {panel_name} again",
+        "description": "The alarm panel no longer accepts the stored credentials. Enter the current ones.",
+        "data": {
+          "pin_code": "PIN Code",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "pin_code": "Your alarm panel PIN code",
+          "username": "Your panel username",
+          "password": "Your panel password"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "This alarm panel is already configured",
-      "no_options": "This integration has no configurable options"
+      "no_options": "This integration has no configurable options",
+      "reauth_successful": "The new credentials have been saved"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Not connected to the alarm panel"
+    },
+    "arm_active_zones": {
+      "message": "Can't arm, these zones are open: {zones}"
+    },
+    "arm_faults": {
+      "message": "Can't arm, these zones have a fault: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Can't arm, these zones are inhibited: {zones}"
+    },
+    "command_failed": {
+      "message": "The alarm panel didn't carry out the command: {error}"
     }
   }
 }

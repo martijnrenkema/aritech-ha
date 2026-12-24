@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Poort",
-          "encryption_key": "Encryptiesleutel (24 cijfers)"
+          "encryption_key": "Encryptiesleutel"
         },
         "data_description": {
-          "encryption_key": "De 24-cijferige encryptiesleutel van uw alarmcentrale"
+          "encryption_key": "De encryptiesleutel van uw alarmcentrale (24, 36 of 48 tekens)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Uw gebruikersnaam van het paneel",
           "password": "Uw wachtwoord van het paneel"
         }
+      },
+      "reauth_confirm": {
+        "title": "Opnieuw aanmelden bij {panel_name}",
+        "description": "De alarmcentrale accepteert de opgeslagen inloggegevens niet meer. Voer de huidige gegevens in.",
+        "data": {
+          "pin_code": "PIN-code",
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        },
+        "data_description": {
+          "pin_code": "Uw PIN-code van de alarmcentrale",
+          "username": "Uw gebruikersnaam van het paneel",
+          "password": "Uw wachtwoord van het paneel"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "Deze alarmcentrale is al geconfigureerd",
-      "no_options": "Deze integratie heeft geen configureerbare opties"
+      "no_options": "Deze integratie heeft geen configureerbare opties",
+      "reauth_successful": "De nieuwe inloggegevens zijn opgeslagen"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Geen verbinding met de alarmcentrale"
+    },
+    "arm_active_zones": {
+      "message": "Inschakelen lukt niet, deze zones staan open: {zones}"
+    },
+    "arm_faults": {
+      "message": "Inschakelen lukt niet, deze zones hebben een storing: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Inschakelen lukt niet, deze zones zijn overbrugd: {zones}"
+    },
+    "command_failed": {
+      "message": "De alarmcentrale heeft de opdracht niet uitgevoerd: {error}"
     }
   }
 }

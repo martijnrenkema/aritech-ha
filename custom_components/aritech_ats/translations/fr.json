@@ -7,10 +7,10 @@
         "data": {
           "host": "Hôte",
           "port": "Port",
-          "encryption_key": "Clé de chiffrement (24 chiffres)"
+          "encryption_key": "Clé de chiffrement"
         },
         "data_description": {
-          "encryption_key": "La clé de chiffrement à 24 chiffres de votre centrale d'alarme"
+          "encryption_key": "La clé de chiffrement de votre centrale d'alarme (24, 36 ou 48 caractères)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Votre nom d'utilisateur du panneau",
           "password": "Votre mot de passe du panneau"
         }
+      },
+      "reauth_confirm": {
+        "title": "Se reconnecter à {panel_name}",
+        "description": "La centrale d'alarme n'accepte plus les identifiants enregistrés. Entrez les identifiants actuels.",
+        "data": {
+          "pin_code": "Code PIN",
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "pin_code": "Votre code PIN de la centrale d'alarme",
+          "username": "Votre nom d'utilisateur du panneau",
+          "password": "Votre mot de passe du panneau"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "Cette centrale d'alarme est déjà configurée",
-      "no_options": "Cette intégration n'a pas d'options configurables"
+      "no_options": "Cette intégration n'a pas d'options configurables",
+      "reauth_successful": "Les nouveaux identifiants ont été enregistrés"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Pas de connexion avec la centrale d'alarme"
+    },
+    "arm_active_zones": {
+      "message": "Armement impossible, ces zones sont ouvertes : {zones}"
+    },
+    "arm_faults": {
+      "message": "Armement impossible, ces zones sont en défaut : {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Armement impossible, ces zones sont inhibées : {zones}"
+    },
+    "command_failed": {
+      "message": "La centrale d'alarme n'a pas exécuté la commande : {error}"
     }
   }
 }

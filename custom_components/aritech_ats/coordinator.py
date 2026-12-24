@@ -3,15 +3,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from aritech_client import AritechClient, AritechMonitor, ChangeEvent, InitializedEvent
+from aritech_client import AritechClient, AritechError, AritechMonitor, ErrorCode
+from aritech_client import ChangeEvent, InitializedEvent
 from aritech_client import AreaState, ZoneState, OutputState, TriggerState, DoorState, FilterState
 
 from .const import (
@@ -23,9 +31,22 @@ from .const import (
     CONNECT_TIMEOUT,
     INITIALIZE_TIMEOUT,
     DISCONNECT_TIMEOUT,
+    DATA_LOGIN_REJECTIONS,
+    MAX_LOGIN_REJECTIONS,
 )
+from .helpers import is_login_rejected
 
 _LOGGER = logging.getLogger(__name__)
+
+# HA 2026.8+ links devices by registry id (via_device_id); via_device is deprecated
+_SUPPORTS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
+
+# Errors that name the zones that block arming: translation key, key in the details
+ARM_BLOCKED_ERRORS = {
+    ErrorCode.ARM_ACTIVE_ZONES: ("arm_active_zones", "activeZones"),
+    ErrorCode.ARM_FAULTS: ("arm_faults", "faults"),
+    ErrorCode.ARM_INHIBITED: ("arm_inhibited_zones", "inhibitedZones"),
+}
 
 
 @dataclass
@@ -75,6 +96,9 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         self._connected = False
         self._shutting_down = False
         self._reconnect_task: asyncio.Task | None = None
+        self._resync_task: asyncio.Task | None = None
+        self._resync_needed = False
+        self.panel_device_id: str | None = None
 
         # Reconnection backoff settings
         self._reconnect_attempt: int = 0
@@ -83,6 +107,11 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
 
         # Event that is set once the on_initialized callback has fired
         self._initialized = asyncio.Event()
+
+        # Kept outside this object: every setup attempt creates a new coordinator
+        self._login_rejections: dict[str, int] = hass.data.setdefault(
+            DATA_LOGIN_REJECTIONS, {}
+        )
 
         # Force arm state per area
         self._force_arm: dict[int, bool] = {}
@@ -96,6 +125,12 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
     def connected(self) -> bool:
         """Return connection status."""
         return self._connected
+
+    def via_panel_device(self) -> dict[str, Any]:
+        """Return DeviceInfo kwargs linking a child device to the panel device."""
+        if _SUPPORTS_VIA_DEVICE_ID:
+            return {"via_device_id": self.panel_device_id}
+        return {"via_device": (DOMAIN, self.config_entry.entry_id)}
 
     @property
     def panel_model(self) -> str | None:
@@ -113,7 +148,11 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         return self._data.firmware_version
 
     async def async_connect(self) -> None:
-        """Connect to the alarm panel and start monitoring."""
+        """Connect to the alarm panel and start monitoring.
+
+        Raises ConfigEntryAuthFailed when the panel keeps refusing the login,
+        and UpdateFailed for everything that is worth another attempt.
+        """
         config = self.config_entry.data
 
         client_config = {
@@ -164,6 +203,7 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             # try to create entities.
             await asyncio.wait_for(self._initialized.wait(), timeout=INITIALIZE_TIMEOUT)
 
+            self._login_rejections.pop(self.config_entry.entry_id, None)
             _LOGGER.info("Aritech initialization complete")
 
         except asyncio.TimeoutError as err:
@@ -175,7 +215,19 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             self._connected = False
             _LOGGER.error("Failed to connect to Aritech panel: %s", err)
             await self._async_teardown()
+            if is_login_rejected(err):
+                self._count_login_rejection(err)
             raise UpdateFailed(f"Failed to connect: {err}") from err
+
+    def _count_login_rejection(self, err: Exception) -> None:
+        """Count a refused login and raise once the credentials must be wrong."""
+        entry_id = self.config_entry.entry_id
+        rejections = self._login_rejections.pop(entry_id, 0) + 1
+        if rejections >= MAX_LOGIN_REJECTIONS:
+            raise ConfigEntryAuthFailed(
+                f"Panel refused the login {rejections} times: {err}"
+            ) from err
+        self._login_rejections[entry_id] = rejections
 
     async def async_disconnect(self) -> None:
         """Disconnect from the alarm panel and stop reconnecting."""
@@ -201,6 +253,10 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         monitor, self._monitor = self._monitor, None
         client, self._client = self._client, None
         self._connected = False
+
+        if self._resync_task:
+            self._resync_task.cancel()
+            self._resync_task = None
 
         if monitor:
             try:
@@ -268,8 +324,7 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
 
         @self._monitor.on_error
         def handle_error(error: Exception) -> None:
-            _LOGGER.error("Aritech monitor error: %s", error)
-            self.hass.loop.call_soon_threadsafe(self._handle_connection_lost, client)
+            self.hass.loop.call_soon_threadsafe(self._handle_monitor_error, client, error)
 
         if self._client:
             @self._client.on_connection_lost
@@ -313,6 +368,66 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         self._connected = False
         self.async_set_updated_data(self._data)
         self._schedule_reconnect()
+
+    @callback
+    def _handle_monitor_error(self, client: AritechClient | None, error: Exception) -> None:
+        """Handle an error while the monitor was processing a change.
+
+        When the panel refuses a single request the connection still works, so
+        dropping it would only make every entity unavailable. The change that was
+        being processed is lost though, so all states are read again.
+        """
+        if self._shutting_down or client is not self._client:
+            return
+        if not (isinstance(error, AritechError) and error.code == ErrorCode.PANEL_ERROR):
+            _LOGGER.error("Aritech monitor error: %s", error)
+            self._handle_connection_lost(client)
+            return
+
+        _LOGGER.warning("Panel refused a request, reading all states again: %s", error)
+        self._resync_needed = True
+        if self._resync_task is None or self._resync_task.done():
+            self._resync_task = self.hass.async_create_background_task(
+                self._async_resync(), name=f"{DOMAIN}_resync"
+            )
+
+    async def _async_resync(self) -> None:
+        """Read the state of every entity again, over the existing connection."""
+        client, monitor, data = self._client, self._monitor, self._data
+        if not client or not monitor:
+            return
+
+        # Areas and zones come first: without them the alarm state can't be trusted
+        sources = [
+            ("area", True, data.areas, client.get_area_states, data.area_states, monitor.area_states),
+            ("zone", True, data.zones, client.get_zone_states, data.zone_states, monitor.zone_states),
+            ("output", False, data.outputs, client.get_output_states, data.output_states, monitor.output_states),
+            ("trigger", False, data.triggers, client.get_trigger_states, data.trigger_states, monitor.trigger_states),
+            ("door", False, data.doors, client.get_door_states, data.door_states, monitor.door_states),
+            ("filter", False, data.filters, client.get_filter_states, data.filter_states, monitor.filter_states),
+        ]
+
+        while self._resync_needed:
+            self._resync_needed = False
+            for name, required, items, get_states, states, monitor_states in sources:
+                if not items:
+                    continue
+                try:
+                    results = await get_states([item["number"] for item in items])
+                except Exception as err:  # noqa: BLE001
+                    refused = isinstance(err, AritechError) and err.code == ErrorCode.PANEL_ERROR
+                    if required or not refused:
+                        _LOGGER.error("Reading %s states failed, reconnecting: %s", name, err)
+                        self._handle_connection_lost(client)
+                        return
+                    _LOGGER.warning("Panel refused to report %s states: %s", name, err)
+                    continue
+                for result in results:
+                    state = {"state": result.state, "raw_hex": result.raw_hex}
+                    states[result.number] = state
+                    # The monitor only reports differences with its own copy
+                    monitor_states[result.number] = dict(state)
+            self.async_set_updated_data(data)
 
     @callback
     def _handle_state_change(
@@ -367,6 +482,10 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             try:
                 await self._async_teardown()
                 await self.async_connect()
+            except ConfigEntryAuthFailed as err:
+                _LOGGER.error("Stopped reconnecting, new credentials needed: %s", err)
+                self.config_entry.async_start_reauth(self.hass)
+                return
             except Exception as err:  # noqa: BLE001
                 _LOGGER.error("Reconnection failed (attempt %d): %s", attempt, err)
                 if attempt == self._max_reconnect_attempts:
@@ -404,83 +523,85 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
     # CONTROL METHODS
     # =========================================================================
 
+    async def _async_command(
+        self, command: Callable[[AritechClient], Awaitable[Any]]
+    ) -> None:
+        """Send a command to the panel, with errors the user can understand."""
+        if not self._client or not self._connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="not_connected"
+            )
+        try:
+            await command(self._client)
+        except (AritechError, OSError) as err:
+            raise self._command_error(err) from err
+
+    def _command_error(self, err: Exception) -> HomeAssistantError:
+        """Turn a client error into an error message for the user."""
+        if isinstance(err, AritechError) and err.code in ARM_BLOCKED_ERRORS:
+            translation_key, details_key = ARM_BLOCKED_ERRORS[err.code]
+            names = {zone["number"]: zone["name"] for zone in self._data.zones}
+            # Some panels report the same zone many times
+            numbers = dict.fromkeys(
+                issue["objectNumber"] for issue in err.details.get(details_key, [])
+            )
+            if numbers:
+                return ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=translation_key,
+                    translation_placeholders={
+                        "zones": ", ".join(names.get(num) or str(num) for num in numbers)
+                    },
+                )
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="command_failed",
+            translation_placeholders={"error": str(err)},
+        )
+
     async def async_arm_area(self, area_num: int, mode: str = "full", force: bool = False) -> None:
         """Arm an area."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.arm_area(area_num, set_type=mode, force=force)
+        await self._async_command(lambda client: client.arm_area(area_num, set_type=mode, force=force))
 
     async def async_disarm_area(self, area_num: int) -> None:
         """Disarm an area."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.disarm_area(area_num)
+        await self._async_command(lambda client: client.disarm_area(area_num))
 
     async def async_inhibit_zone(self, zone_num: int) -> None:
         """Inhibit a zone."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.inhibit_zone(zone_num)
+        await self._async_command(lambda client: client.inhibit_zone(zone_num))
 
     async def async_uninhibit_zone(self, zone_num: int) -> None:
         """Uninhibit a zone."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.uninhibit_zone(zone_num)
-
-    async def async_activate_output(self, output_num: int) -> None:
-        """Activate an output."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.activate_output(output_num)
-
-    async def async_deactivate_output(self, output_num: int) -> None:
-        """Deactivate an output."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.deactivate_output(output_num)
+        await self._async_command(lambda client: client.uninhibit_zone(zone_num))
 
     async def async_activate_trigger(self, trigger_num: int) -> None:
         """Activate a trigger."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.activate_trigger(trigger_num)
+        await self._async_command(lambda client: client.activate_trigger(trigger_num))
 
     async def async_deactivate_trigger(self, trigger_num: int) -> None:
         """Deactivate a trigger."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.deactivate_trigger(trigger_num)
+        await self._async_command(lambda client: client.deactivate_trigger(trigger_num))
 
     async def async_lock_door(self, door_num: int) -> None:
         """Lock a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.lock_door(door_num)
+        await self._async_command(lambda client: client.lock_door(door_num))
 
     async def async_unlock_door(self, door_num: int) -> None:
         """Unlock a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.unlock_door(door_num)
+        await self._async_command(lambda client: client.unlock_door(door_num))
 
     async def async_unlock_door_standard_time(self, door_num: int) -> None:
         """Unlock a door for the standard configured time."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.unlock_door_standard_time(door_num)
+        await self._async_command(lambda client: client.unlock_door_standard_time(door_num))
 
     async def async_enable_door(self, door_num: int) -> None:
         """Enable a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.enable_door(door_num)
+        await self._async_command(lambda client: client.enable_door(door_num))
 
     async def async_disable_door(self, door_num: int) -> None:
         """Disable a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.disable_door(door_num)
+        await self._async_command(lambda client: client.disable_door(door_num))
 
     # =========================================================================
     # DATA ACCESS

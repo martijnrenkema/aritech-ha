@@ -8,7 +8,7 @@ from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
@@ -180,9 +180,17 @@ class AritechForceArmSwitch(CoordinatorEntity[AritechCoordinator], SwitchEntity,
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last_state := await self.async_get_last_state()) is not None:
+        if (last_extra := await self.async_get_last_extra_data()) is not None:
+            self._is_on = last_extra.as_dict().get("is_on", False)
+        elif (last_state := await self.async_get_last_state()) is not None:
+            # Saved by a version that didn't store the extra data yet
             self._is_on = last_state.state == "on"
-            self.coordinator.set_force_arm(self._area_number, self._is_on)
+        self.coordinator.set_force_arm(self._area_number, self._is_on)
+
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Store the setting itself: the state is 'unavailable' while disconnected."""
+        return RestoredExtraData({"is_on": self._is_on})
 
     @property
     def available(self) -> bool:

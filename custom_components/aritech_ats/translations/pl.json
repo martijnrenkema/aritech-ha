@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Port",
-          "encryption_key": "Klucz szyfrowania (24 cyfry)"
+          "encryption_key": "Klucz szyfrowania"
         },
         "data_description": {
-          "encryption_key": "24-cyfrowy klucz szyfrowania centrali alarmowej"
+          "encryption_key": "Klucz szyfrowania centrali alarmowej (24, 36 lub 48 znaków)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Nazwa użytkownika panelu",
           "password": "Hasło panelu"
         }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj się ponownie do {panel_name}",
+        "description": "Centrala alarmowa nie akceptuje już zapisanych danych logowania. Wprowadź aktualne dane.",
+        "data": {
+          "pin_code": "Kod PIN",
+          "username": "Nazwa użytkownika",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "pin_code": "Kod PIN centrali alarmowej",
+          "username": "Nazwa użytkownika panelu",
+          "password": "Hasło panelu"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "Ta centrala alarmowa jest już skonfigurowana",
-      "no_options": "Ta integracja nie ma konfigurowalnych opcji"
+      "no_options": "Ta integracja nie ma konfigurowalnych opcji",
+      "reauth_successful": "Nowe dane logowania zostały zapisane"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Brak połączenia z centralą alarmową"
+    },
+    "arm_active_zones": {
+      "message": "Nie można uzbroić, te strefy są otwarte: {zones}"
+    },
+    "arm_faults": {
+      "message": "Nie można uzbroić, te strefy mają usterkę: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Nie można uzbroić, te strefy są zablokowane: {zones}"
+    },
+    "command_failed": {
+      "message": "Centrala alarmowa nie wykonała polecenia: {error}"
     }
   }
 }

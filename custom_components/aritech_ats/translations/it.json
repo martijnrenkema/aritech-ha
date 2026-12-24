@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Porta",
-          "encryption_key": "Chiave di crittografia (24 cifre)"
+          "encryption_key": "Chiave di crittografia"
         },
         "data_description": {
-          "encryption_key": "La chiave di crittografia a 24 cifre della tua centrale di allarme"
+          "encryption_key": "La chiave di crittografia della tua centrale di allarme (24, 36 o 48 caratteri)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Il tuo nome utente del pannello",
           "password": "La tua password del pannello"
         }
+      },
+      "reauth_confirm": {
+        "title": "Accedi di nuovo a {panel_name}",
+        "description": "La centrale di allarme non accetta più le credenziali salvate. Inserisci quelle attuali.",
+        "data": {
+          "pin_code": "Codice PIN",
+          "username": "Nome utente",
+          "password": "Password"
+        },
+        "data_description": {
+          "pin_code": "Il tuo codice PIN della centrale di allarme",
+          "username": "Il tuo nome utente del pannello",
+          "password": "La tua password del pannello"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "Questa centrale di allarme è già configurata",
-      "no_options": "Questa integrazione non ha opzioni configurabili"
+      "no_options": "Questa integrazione non ha opzioni configurabili",
+      "reauth_successful": "Le nuove credenziali sono state salvate"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Nessuna connessione con la centrale di allarme"
+    },
+    "arm_active_zones": {
+      "message": "Impossibile inserire, queste zone sono aperte: {zones}"
+    },
+    "arm_faults": {
+      "message": "Impossibile inserire, queste zone hanno un guasto: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Impossibile inserire, queste zone sono inibite: {zones}"
+    },
+    "command_failed": {
+      "message": "La centrale di allarme non ha eseguito il comando: {error}"
     }
   }
 }

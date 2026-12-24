@@ -4,9 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Add custom_components directory to path for proper package imports
-_custom_components_dir = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(_custom_components_dir))
+# Add the repository root to the path, so the tests use the same module as Home Assistant
+_repo_root = Path(__file__).parents[3]
+sys.path.insert(0, str(_repo_root))
 
 from collections.abc import Generator
 from dataclasses import dataclass, field
@@ -18,7 +18,9 @@ import pytest
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
-from aritech_ats.const import (
+from aritech_client import AritechClient
+
+from custom_components.aritech_ats.const import (
     CONF_ENCRYPTION_KEY,
     CONF_PIN_CODE,
     CONF_PANEL_TYPE,
@@ -248,17 +250,16 @@ def create_mock_client(is_x700: bool = False) -> MagicMock:
     Args:
         is_x700: If True, simulate an x700 panel. If False, simulate x500.
     """
-    client = MagicMock()
+    # spec makes calls to methods the library doesn't have fail
+    client = MagicMock(spec=AritechClient)
     client.connect = AsyncMock()
     client.disconnect = AsyncMock()
     client.initialize = AsyncMock()
-    client.get_description = AsyncMock()
+    client.get_description = AsyncMock(return_value={})
     client.arm_area = AsyncMock()
     client.disarm_area = AsyncMock()
     client.inhibit_zone = AsyncMock()
     client.uninhibit_zone = AsyncMock()
-    client.activate_output = AsyncMock()
-    client.deactivate_output = AsyncMock()
     client.activate_trigger = AsyncMock()
     client.deactivate_trigger = AsyncMock()
     client.lock_door = AsyncMock()
@@ -266,6 +267,8 @@ def create_mock_client(is_x700: bool = False) -> MagicMock:
     client.unlock_door_standard_time = AsyncMock()
     client.enable_door = AsyncMock()
     client.disable_door = AsyncMock()
+    for kind in ("area", "zone", "output", "trigger", "door", "filter"):
+        setattr(client, f"get_{kind}_states", AsyncMock(return_value=[]))
 
     # Panel info
     client.panel_model = "ATS4700" if is_x700 else "ATS4500"
@@ -285,6 +288,8 @@ def create_mock_monitor() -> MagicMock:
     """
     monitor = MagicMock()
     monitor.stop = MagicMock()
+    for kind in ("area", "zone", "output", "trigger", "door", "filter"):
+        setattr(monitor, f"{kind}_states", {})
 
     # Capture the on_initialized handler so start() can fire it
     monitor._initialized_handler = None
@@ -362,6 +367,11 @@ def create_mock_initialized_event() -> MockInitializedEvent:
     )
 
 
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Let Home Assistant load the integration from this repository."""
+
+
 @pytest.fixture
 def mock_config() -> dict[str, Any]:
     """Return mock configuration (x500 for backwards compatibility)."""
@@ -414,7 +424,7 @@ def mock_initialized_event() -> MockInitializedEvent:
 def mock_aritech_client(mock_client: MagicMock) -> Generator[MagicMock]:
     """Patch the AritechClient class."""
     with patch(
-        "aritech_ats.coordinator.AritechClient",
+        "custom_components.aritech_ats.coordinator.AritechClient",
         return_value=mock_client,
     ) as mock_class:
         yield mock_class
@@ -424,7 +434,7 @@ def mock_aritech_client(mock_client: MagicMock) -> Generator[MagicMock]:
 def mock_aritech_monitor(mock_monitor: MagicMock) -> Generator[MagicMock]:
     """Patch the AritechMonitor class."""
     with patch(
-        "aritech_ats.coordinator.AritechMonitor",
+        "custom_components.aritech_ats.coordinator.AritechMonitor",
         return_value=mock_monitor,
     ) as mock_class:
         yield mock_class
@@ -434,7 +444,7 @@ def mock_aritech_monitor(mock_monitor: MagicMock) -> Generator[MagicMock]:
 def mock_config_flow_client(mock_client: MagicMock) -> Generator[MagicMock]:
     """Patch the AritechClient class in config_flow."""
     with patch(
-        "aritech_ats.config_flow.AritechClient",
+        "custom_components.aritech_ats.config_flow.AritechClient",
         return_value=mock_client,
     ) as mock_class:
         yield mock_class
@@ -444,7 +454,7 @@ def mock_config_flow_client(mock_client: MagicMock) -> Generator[MagicMock]:
 def mock_setup_entry() -> Generator[AsyncMock]:
     """Mock async_setup_entry."""
     with patch(
-        "aritech_ats.async_setup_entry",
+        "custom_components.aritech_ats.async_setup_entry",
         return_value=True,
     ) as mock_setup:
         yield mock_setup

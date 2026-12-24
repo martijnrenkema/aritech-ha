@@ -4,9 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Add custom_components directory to path for proper package imports
-_custom_components_dir = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(_custom_components_dir))
+# Add the repository root to the path, so the tests use the same module as Home Assistant
+_repo_root = Path(__file__).parents[3]
+sys.path.insert(0, str(_repo_root))
 
 from unittest.mock import AsyncMock, MagicMock
 
@@ -15,7 +15,7 @@ import pytest
 from homeassistant.components.switch import SwitchDeviceClass
 from homeassistant.core import HomeAssistant
 
-from aritech_ats.switch import (
+from custom_components.aritech_ats.switch import (
     AritechZoneInhibitSwitch,
     AritechTriggerSwitch,
     AritechForceArmSwitch,

@@ -79,6 +79,7 @@ class AritechAlarmControlPanel(CoordinatorEntity[AritechCoordinator], AlarmContr
     """Representation of an Aritech area as an alarm control panel."""
 
     _attr_has_entity_name = True
+    _attr_name = None  # The main entity of the area device, so it takes the device name
     _attr_supported_features = (
         AlarmControlPanelEntityFeature.ARM_HOME
         | AlarmControlPanelEntityFeature.ARM_AWAY
@@ -91,7 +92,6 @@ class AritechAlarmControlPanel(CoordinatorEntity[AritechCoordinator], AlarmContr
         self._area_number = area_number
         self._area_name = area_name
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_area_{area_number}"
-        self._attr_name = area_name
         self._attr_device_info = get_entity_device_info(coordinator, "area", area_number, area_name)
 
     @property

@@ -7,10 +7,10 @@
         "data": {
           "host": "Host",
           "port": "Port",
-          "encryption_key": "Verschlüsselungsschlüssel (24 Ziffern)"
+          "encryption_key": "Verschlüsselungsschlüssel"
         },
         "data_description": {
-          "encryption_key": "Der 24-stellige Verschlüsselungsschlüssel für Ihre Alarmanlage"
+          "encryption_key": "Der Verschlüsselungsschlüssel Ihrer Alarmanlage (24, 36 oder 48 Zeichen)"
         }
       },
       "x500_auth": {
@@ -34,6 +34,20 @@
           "username": "Ihr Panel-Benutzername",
           "password": "Ihr Panel-Passwort"
         }
+      },
+      "reauth_confirm": {
+        "title": "Erneut bei {panel_name} anmelden",
+        "description": "Die Alarmanlage akzeptiert die gespeicherten Zugangsdaten nicht mehr. Geben Sie die aktuellen Zugangsdaten ein.",
+        "data": {
+          "pin_code": "PIN-Code",
+          "username": "Benutzername",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "pin_code": "Ihr PIN-Code für die Alarmanlage",
+          "username": "Ihr Panel-Benutzername",
+          "password": "Ihr Panel-Passwort"
+        }
       }
     },
     "error": {
@@ -45,7 +59,25 @@
     },
     "abort": {
       "already_configured": "Diese Alarmanlage ist bereits konfiguriert",
-      "no_options": "Diese Integration hat keine konfigurierbaren Optionen"
+      "no_options": "Diese Integration hat keine konfigurierbaren Optionen",
+      "reauth_successful": "Die neuen Zugangsdaten wurden gespeichert"
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Keine Verbindung zur Alarmanlage"
+    },
+    "arm_active_zones": {
+      "message": "Scharfschalten nicht möglich, diese Zonen sind offen: {zones}"
+    },
+    "arm_faults": {
+      "message": "Scharfschalten nicht möglich, diese Zonen haben eine Störung: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Scharfschalten nicht möglich, diese Zonen sind gesperrt: {zones}"
+    },
+    "command_failed": {
+      "message": "Die Alarmanlage hat den Befehl nicht ausgeführt: {error}"
     }
   }
 }
