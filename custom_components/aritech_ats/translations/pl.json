@@ -34,6 +34,20 @@
           "username": "Nazwa użytkownika panelu",
           "password": "Hasło panelu"
         }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj się ponownie do {panel_name}",
+        "description": "Centrala alarmowa nie akceptuje już zapisanych danych logowania. Wprowadź aktualne dane.",
+        "data": {
+          "pin_code": "Kod PIN",
+          "username": "Nazwa użytkownika",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "pin_code": "Kod PIN centrali alarmowej",
+          "username": "Nazwa użytkownika panelu",
+          "password": "Hasło panelu"
+        }
       }
     },
     "error": {
@@ -45,7 +59,8 @@
     },
     "abort": {
       "already_configured": "Ta centrala alarmowa jest już skonfigurowana",
-      "no_options": "Ta integracja nie ma konfigurowalnych opcji"
+      "no_options": "Ta integracja nie ma konfigurowalnych opcji",
+      "reauth_successful": "Nowe dane logowania zostały zapisane"
     }
   }
 }

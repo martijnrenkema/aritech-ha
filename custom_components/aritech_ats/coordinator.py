@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -24,7 +25,10 @@ from .const import (
     CONNECT_TIMEOUT,
     INITIALIZE_TIMEOUT,
     DISCONNECT_TIMEOUT,
+    DATA_LOGIN_REJECTIONS,
+    MAX_LOGIN_REJECTIONS,
 )
+from .helpers import is_login_rejected
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,6 +93,11 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         # Event that is set once the on_initialized callback has fired
         self._initialized = asyncio.Event()
 
+        # Kept outside this object: every setup attempt creates a new coordinator
+        self._login_rejections: dict[str, int] = hass.data.setdefault(
+            DATA_LOGIN_REJECTIONS, {}
+        )
+
         # Force arm state per area
         self._force_arm: dict[int, bool] = {}
 
@@ -124,7 +133,11 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         return self._data.firmware_version
 
     async def async_connect(self) -> None:
-        """Connect to the alarm panel and start monitoring."""
+        """Connect to the alarm panel and start monitoring.
+
+        Raises ConfigEntryAuthFailed when the panel keeps refusing the login,
+        and UpdateFailed for everything that is worth another attempt.
+        """
         config = self.config_entry.data
 
         client_config = {
@@ -175,6 +188,7 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             # try to create entities.
             await asyncio.wait_for(self._initialized.wait(), timeout=INITIALIZE_TIMEOUT)
 
+            self._login_rejections.pop(self.config_entry.entry_id, None)
             _LOGGER.info("Aritech initialization complete")
 
         except asyncio.TimeoutError as err:
@@ -186,7 +200,19 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             self._connected = False
             _LOGGER.error("Failed to connect to Aritech panel: %s", err)
             await self._async_teardown()
+            if is_login_rejected(err):
+                self._count_login_rejection(err)
             raise UpdateFailed(f"Failed to connect: {err}") from err
+
+    def _count_login_rejection(self, err: Exception) -> None:
+        """Count a refused login and raise once the credentials must be wrong."""
+        entry_id = self.config_entry.entry_id
+        rejections = self._login_rejections.pop(entry_id, 0) + 1
+        if rejections >= MAX_LOGIN_REJECTIONS:
+            raise ConfigEntryAuthFailed(
+                f"Panel refused the login {rejections} times: {err}"
+            ) from err
+        self._login_rejections[entry_id] = rejections
 
     async def async_disconnect(self) -> None:
         """Disconnect from the alarm panel and stop reconnecting."""
@@ -378,6 +404,10 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
             try:
                 await self._async_teardown()
                 await self.async_connect()
+            except ConfigEntryAuthFailed as err:
+                _LOGGER.error("Stopped reconnecting, new credentials needed: %s", err)
+                self.config_entry.async_start_reauth(self.hass)
+                return
             except Exception as err:  # noqa: BLE001
                 _LOGGER.error("Reconnection failed (attempt %d): %s", attempt, err)
                 if attempt == self._max_reconnect_attempts:

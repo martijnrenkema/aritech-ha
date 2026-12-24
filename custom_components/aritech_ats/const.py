@@ -24,3 +24,9 @@ MODEL_PREFIX = "ATS"
 CONNECT_TIMEOUT = 30
 INITIALIZE_TIMEOUT = 60
 DISCONNECT_TIMEOUT = 15
+
+# Refused logins in a row before the user is asked for new credentials. A panel can
+# refuse a correct login for a moment (e.g. while an old session is still open),
+# but a wrong PIN must not be tried forever.
+MAX_LOGIN_REJECTIONS = 3
+DATA_LOGIN_REJECTIONS = f"{DOMAIN}_login_rejections"

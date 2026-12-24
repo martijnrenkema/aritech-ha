@@ -34,6 +34,20 @@
           "username": "您的面板用户名",
           "password": "您的面板密码"
         }
+      },
+      "reauth_confirm": {
+        "title": "重新登录 {panel_name}",
+        "description": "报警面板不再接受已保存的凭据。请输入当前凭据。",
+        "data": {
+          "pin_code": "PIN码",
+          "username": "用户名",
+          "password": "密码"
+        },
+        "data_description": {
+          "pin_code": "您的报警面板PIN码",
+          "username": "您的面板用户名",
+          "password": "您的面板密码"
+        }
       }
     },
     "error": {
@@ -45,7 +59,8 @@
     },
     "abort": {
       "already_configured": "此报警面板已配置",
-      "no_options": "此集成没有可配置的选项"
+      "no_options": "此集成没有可配置的选项",
+      "reauth_successful": "新凭据已保存"
     }
   }
 }

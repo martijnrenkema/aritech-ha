@@ -53,12 +53,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     try:
         await coordinator.async_connect()
+    except ConfigEntryAuthFailed:
+        raise
     except Exception as err:
-        _LOGGER.error("Failed to connect to Aritech panel: %s", err)
-        err_str = str(err).lower()
-        if any(kw in err_str for kw in ("login", "auth", "credential", "password", "pin")):
-            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
-        raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
+        raise ConfigEntryNotReady(str(err)) from err
 
     # Register the panel device up front so child devices can link to it by id
     panel_device = dr.async_get(hass).async_get_or_create(

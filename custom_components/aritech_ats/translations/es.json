@@ -34,6 +34,20 @@
           "username": "Su nombre de usuario del panel",
           "password": "Su contraseña del panel"
         }
+      },
+      "reauth_confirm": {
+        "title": "Volver a iniciar sesión en {panel_name}",
+        "description": "La central de alarma ya no acepta las credenciales guardadas. Introduzca las actuales.",
+        "data": {
+          "pin_code": "Código PIN",
+          "username": "Nombre de usuario",
+          "password": "Contraseña"
+        },
+        "data_description": {
+          "pin_code": "Su código PIN de la central de alarma",
+          "username": "Su nombre de usuario del panel",
+          "password": "Su contraseña del panel"
+        }
       }
     },
     "error": {
@@ -45,7 +59,8 @@
     },
     "abort": {
       "already_configured": "Esta central de alarma ya está configurada",
-      "no_options": "Esta integración no tiene opciones configurables"
+      "no_options": "Esta integración no tiene opciones configurables",
+      "reauth_successful": "Se han guardado las nuevas credenciales"
     }
   }
 }

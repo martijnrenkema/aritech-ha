@@ -5,10 +5,25 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from aritech_client import AritechError, ErrorCode
+
 from .const import DOMAIN, MANUFACTURER
 
 if TYPE_CHECKING:
     from .coordinator import AritechCoordinator
+
+
+def is_login_rejected(err: Exception) -> bool:
+    """Return True if the panel answered a login and refused it.
+
+    A login without an answer has the same error code but no status; that is a
+    connection problem, not a problem with the credentials.
+    """
+    return (
+        isinstance(err, AritechError)
+        and err.code == ErrorCode.LOGIN_FAILED
+        and err.status is not None
+    )
 
 
 def get_panel_device_info(coordinator: AritechCoordinator) -> DeviceInfo:

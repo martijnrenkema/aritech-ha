@@ -34,6 +34,20 @@
           "username": "Votre nom d'utilisateur du panneau",
           "password": "Votre mot de passe du panneau"
         }
+      },
+      "reauth_confirm": {
+        "title": "Se reconnecter à {panel_name}",
+        "description": "La centrale d'alarme n'accepte plus les identifiants enregistrés. Entrez les identifiants actuels.",
+        "data": {
+          "pin_code": "Code PIN",
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "pin_code": "Votre code PIN de la centrale d'alarme",
+          "username": "Votre nom d'utilisateur du panneau",
+          "password": "Votre mot de passe du panneau"
+        }
       }
     },
     "error": {
@@ -45,7 +59,8 @@
     },
     "abort": {
       "already_configured": "Cette centrale d'alarme est déjà configurée",
-      "no_options": "Cette intégration n'a pas d'options configurables"
+      "no_options": "Cette intégration n'a pas d'options configurables",
+      "reauth_successful": "Les nouveaux identifiants ont été enregistrés"
     }
   }
 }

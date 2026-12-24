@@ -34,6 +34,20 @@
           "username": "Il tuo nome utente del pannello",
           "password": "La tua password del pannello"
         }
+      },
+      "reauth_confirm": {
+        "title": "Accedi di nuovo a {panel_name}",
+        "description": "La centrale di allarme non accetta più le credenziali salvate. Inserisci quelle attuali.",
+        "data": {
+          "pin_code": "Codice PIN",
+          "username": "Nome utente",
+          "password": "Password"
+        },
+        "data_description": {
+          "pin_code": "Il tuo codice PIN della centrale di allarme",
+          "username": "Il tuo nome utente del pannello",
+          "password": "La tua password del pannello"
+        }
       }
     },
     "error": {
@@ -45,7 +59,8 @@
     },
     "abort": {
       "already_configured": "Questa centrale di allarme è già configurata",
-      "no_options": "Questa integrazione non ha opzioni configurabili"
+      "no_options": "Questa integrazione non ha opzioni configurabili",
+      "reauth_successful": "Le nuove credenziali sono state salvate"
     }
   }
 }

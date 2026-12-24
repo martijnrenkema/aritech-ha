@@ -19,6 +19,8 @@ from homeassistant.const import CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWO
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
+from aritech_client import AritechError, ErrorCode
+
 from custom_components.aritech_ats.const import (
     CONF_ENCRYPTION_KEY,
     CONF_PIN_CODE,
@@ -171,13 +173,30 @@ class TestValidateFullConnection:
     async def test_auth_error_raises_invalid_auth(self, hass: HomeAssistant) -> None:
         """Test validate_full_connection raises InvalidAuth on authentication failure."""
         mock_client = create_mock_client()
-        mock_client.initialize.side_effect = Exception("Login failed: invalid credentials")
+        mock_client.initialize.side_effect = AritechError(
+            "Login failed - status code 0x01", code=ErrorCode.LOGIN_FAILED, status=1
+        )
 
         with patch(
             "custom_components.aritech_ats.config_flow.AritechClient",
             return_value=mock_client,
         ):
             with pytest.raises(InvalidAuth):
+                await validate_full_connection(hass, MOCK_X500_CONFIG)
+
+    @pytest.mark.asyncio
+    async def test_login_without_answer_is_not_an_auth_error(self, hass: HomeAssistant) -> None:
+        """Test that a login the panel never answered counts as a connection problem."""
+        mock_client = create_mock_client()
+        mock_client.initialize.side_effect = AritechError(
+            "Login failed - no response", code=ErrorCode.LOGIN_FAILED
+        )
+
+        with patch(
+            "custom_components.aritech_ats.config_flow.AritechClient",
+            return_value=mock_client,
+        ):
+            with pytest.raises(CannotConnect):
                 await validate_full_connection(hass, MOCK_X500_CONFIG)
 
     @pytest.mark.asyncio
@@ -323,7 +342,9 @@ class TestConfigFlowIntegration:
             assert result["step_id"] == "x500_auth"
 
             # Step 2: Auth fails
-            mock_client.initialize.side_effect = Exception("Login failed")
+            mock_client.initialize.side_effect = AritechError(
+                "Login failed - status code 0x01", code=ErrorCode.LOGIN_FAILED, status=1
+            )
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"],
                 {CONF_PIN_CODE: "9999"},

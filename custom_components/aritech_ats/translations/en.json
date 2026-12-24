@@ -34,6 +34,20 @@
           "username": "Your panel username",
           "password": "Your panel password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to {panel_name} again",
+        "description": "The alarm panel no longer accepts the stored credentials. Enter the current ones.",
+        "data": {
+          "pin_code": "PIN Code",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "pin_code": "Your alarm panel PIN code",
+          "username": "Your panel username",
+          "password": "Your panel password"
+        }
       }
     },
     "error": {
@@ -45,7 +59,8 @@
     },
     "abort": {
       "already_configured": "This alarm panel is already configured",
-      "no_options": "This integration has no configurable options"
+      "no_options": "This integration has no configurable options",
+      "reauth_successful": "The new credentials have been saved"
     }
   }
 }
