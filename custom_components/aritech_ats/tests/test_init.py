@@ -26,9 +26,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, mock_r
 from aritech_client import AritechError, ErrorCode
 
 from custom_components.aritech_ats.const import CONF_PIN_CODE, DOMAIN, MAX_LOGIN_REJECTIONS
+from custom_components.aritech_ats.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import (
+    MOCK_ENCRYPTION_KEY,
     MOCK_HOST,
+    MOCK_PIN,
     MOCK_X500_CONFIG,
     MOCK_X700_CONFIG,
     create_mock_client,
@@ -303,3 +306,25 @@ async def test_force_arm_restores_state_of_older_version(
     await setup_entry(hass, entry)
 
     assert hass.states.get(switch).state == "on"
+
+
+# =============================================================================
+# Diagnostics
+# =============================================================================
+
+
+async def test_diagnostics_contain_no_private_data(
+    hass: HomeAssistant, client: MagicMock
+) -> None:
+    """Test that a diagnostics file can be shared safely."""
+    entry = add_entry(hass)
+    await setup_entry(hass, entry)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["panel"]["model"] == "ATS4500"
+    assert diagnostics["entity_counts"]["zones"] == 3
+    for private in (
+        "Test Panel", "Front Door", "Ground Floor", MOCK_HOST, MOCK_PIN, MOCK_ENCRYPTION_KEY,
+    ):
+        assert private not in str(diagnostics)

@@ -37,7 +37,8 @@ async def async_get_config_entry_diagnostics(
         "config": config_data,
         "panel": {
             "model": coordinator.panel_model,
-            "name": coordinator.panel_name,
+            # Installers often use the name or address of the customer
+            "name": "**REDACTED**" if coordinator.panel_name else None,
             "firmware": coordinator.firmware_version,
             "connected": coordinator.connected,
         },
