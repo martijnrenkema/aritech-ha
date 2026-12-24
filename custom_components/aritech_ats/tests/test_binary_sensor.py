@@ -126,6 +126,73 @@ class TestGuessDeviceClass:
         assert guess_device_class("front door") == BinarySensorDeviceClass.DOOR
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Rookmelder zolder", BinarySensorDeviceClass.SMOKE),
+        ("Keuken rookmelder", BinarySensorDeviceClass.SMOKE),
+        ("Rook-detector", BinarySensorDeviceClass.SMOKE),
+        ("Brandmelder", BinarySensorDeviceClass.SMOKE),
+        ("Brand", BinarySensorDeviceClass.SMOKE),
+        ("Fire detector", BinarySensorDeviceClass.SMOKE),
+        ("Hittemelder keuken", BinarySensorDeviceClass.HEAT),
+        ("Temp. serverruimte", BinarySensorDeviceClass.HEAT),
+        ("Gasmelder", BinarySensorDeviceClass.GAS),
+        ("Gasdetector ketel", BinarySensorDeviceClass.GAS),
+        ("CO-melder", BinarySensorDeviceClass.CO),
+        ("CO detector", BinarySensorDeviceClass.CO),
+        ("Keuken CO", BinarySensorDeviceClass.CO),
+        ("Koolmonoxide", BinarySensorDeviceClass.CO),
+        ("Carbon monoxide", BinarySensorDeviceClass.CO),
+        ("Glasbreukdetector", BinarySensorDeviceClass.VIBRATION),
+        ("Glasbreuk etalage", BinarySensorDeviceClass.VIBRATION),
+        ("Glassbreak lobby", BinarySensorDeviceClass.VIBRATION),
+        ("Waterdetector", BinarySensorDeviceClass.MOISTURE),
+        ("Water detector", BinarySensorDeviceClass.MOISTURE),
+        ("Lekdetector", BinarySensorDeviceClass.MOISTURE),
+        ("Lekkage kelder", BinarySensorDeviceClass.MOISTURE),
+        ("Paniekknop", BinarySensorDeviceClass.SAFETY),
+        ("Overvalknop balie", BinarySensorDeviceClass.SAFETY),
+        ("Sabotage kast", BinarySensorDeviceClass.TAMPER),
+        ("PIR hal", BinarySensorDeviceClass.MOTION),
+        ("PIR1", BinarySensorDeviceClass.MOTION),
+        ("HAL_PIR", BinarySensorDeviceClass.MOTION),
+        ("Bewegingsmelder garage", BinarySensorDeviceClass.MOTION),
+        ("Detector gang", BinarySensorDeviceClass.MOTION),
+        ("Outdoor PIR", BinarySensorDeviceClass.MOTION),
+        ("Keukenraam", BinarySensorDeviceClass.WINDOW),
+        ("Hoekraam", BinarySensorDeviceClass.WINDOW),
+        ("Garagedeur", BinarySensorDeviceClass.GARAGE_DOOR),
+        ("Poort achter", BinarySensorDeviceClass.GARAGE_DOOR),
+        ("Voordeur", BinarySensorDeviceClass.DOOR),
+        ("Branddeur", BinarySensorDeviceClass.DOOR),
+        ("Glazen deur", BinarySensorDeviceClass.DOOR),
+        ("Glass door", BinarySensorDeviceClass.DOOR),
+        ("Deur theater", BinarySensorDeviceClass.DOOR),
+        ("Zijingang", BinarySensorDeviceClass.DOOR),
+        ("CO2 kelder", None),
+        ("CO2 detector", None),
+        ("Elektrakast", None),
+        ("Theater", None),
+        ("Tempel", None),
+        ("Brooklyn", None),
+        ("Inspiratieruimte", None),
+        ("Warmtepomp", None),
+        ("Jansen & Co", None),
+        ("Kraamkamer", None),
+        ("Outdoor camera", None),
+        ("Doorgang", None),
+        ("Breakroom", None),
+        ("Waterweg 12", None),
+    ],
+)
+def test_guess_device_class_real_names(
+    name: str, expected: BinarySensorDeviceClass | None
+) -> None:
+    """Test names as they are used on panels, including words that look like a sensor."""
+    assert guess_device_class(name) == expected
+
+
 class TestZoneActiveBinarySensor:
     """Tests for AritechZoneActiveBinarySensor."""
 

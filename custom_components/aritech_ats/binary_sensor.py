@@ -20,27 +20,43 @@ from .helpers import get_entity_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
-# Map zone name patterns to device classes
-ZONE_NAME_DEVICE_CLASS_PATTERNS: list[tuple[str, BinarySensorDeviceClass]] = [
-    (r"(?i)(smoke|rook|brand)", BinarySensorDeviceClass.SMOKE),
-    (r"(?i)(heat|warmte|temp)", BinarySensorDeviceClass.HEAT),
-    (r"(?i)\bgas\b", BinarySensorDeviceClass.GAS),
-    (r"(?i)(co2|carbon)", BinarySensorDeviceClass.CO),
-    (r"(?i)(pir|motion|beweging|detector)", BinarySensorDeviceClass.MOTION),
-    (r"(?i)(window|raam|venster)", BinarySensorDeviceClass.WINDOW),
-    (r"(?i)(glass|glas|break)", BinarySensorDeviceClass.VIBRATION),
-    (r"(?i)(garage|poort|gate)", BinarySensorDeviceClass.GARAGE_DOOR),
-    (r"(?i)(door|deur|entrance|entry|ingang)", BinarySensorDeviceClass.DOOR),
-    (r"(?i)(tamper|sabotage)", BinarySensorDeviceClass.TAMPER),
-    (r"(?i)(panic|paniek|overval)", BinarySensorDeviceClass.SAFETY),
-    (r"(?i)(water|leak|lek)", BinarySensorDeviceClass.MOISTURE),
+# Zone name patterns and their device class; the first match wins.
+#
+# Dutch names are often one word (rookmelder, keukenraam), so short words that are
+# also part of other words need a boundary: "lek" is in "elektra", "heat" in
+# "theater". Specific detectors come before the generic "detector", and what a
+# zone detects comes before the window or door it is mounted on.
+_DETECTOR = r"[\s-]*(?:meld|detect|sens|alarm)"
+ZONE_NAME_DEVICE_CLASS_PATTERNS: list[tuple[re.Pattern[str], BinarySensorDeviceClass | None]] = [
+    (re.compile(pattern, re.IGNORECASE), device_class)
+    for pattern, device_class in (
+        # Home Assistant has no binary sensor class for CO2; it is not CO
+        (r"\bco2|koolstofdioxide|carbon dioxide", None),
+        (rf"smoke|\brook\b|rook{_DETECTOR}|\bbrand\b|brand{_DETECTOR}|\bfire{_DETECTOR}",
+         BinarySensorDeviceClass.SMOKE),
+        (rf"\bheat\b(?! ?pump)|\bheat{_DETECTOR}|\bhitte\b|hitte{_DETECTOR}"
+         rf"|\bwarmte\b|warmte{_DETECTOR}|\btemp\b|temperat",
+         BinarySensorDeviceClass.HEAT),
+        (rf"\bgas\b|\bgas{_DETECTOR}|gaslek", BinarySensorDeviceClass.GAS),
+        (rf"(?<!& )\bco\b|\bco{_DETECTOR}|koolmonoxide|\bcarbon\b", BinarySensorDeviceClass.CO),
+        (rf"glasbreuk|glass?[\s-]?break|\bglass?{_DETECTOR}|\bglass?\b(?! ?(?:door|deur|window|raam))",
+         BinarySensorDeviceClass.VIBRATION),
+        (rf"\bwater\b|\bwater{_DETECTOR}|waterlek|\bleak|\blek\b|lekkage|\blek{_DETECTOR}",
+         BinarySensorDeviceClass.MOISTURE),
+        (r"tamper|sabotage", BinarySensorDeviceClass.TAMPER),
+        (r"panic(?! ?room)|paniek(?!kamer|ruimte)|overval", BinarySensorDeviceClass.SAFETY),
+        (r"pir(?![a-z])|motion|beweging|detector", BinarySensorDeviceClass.MOTION),
+        (r"window|(?<!\bk)raam|venster", BinarySensorDeviceClass.WINDOW),
+        (r"garage|poort|gate\b", BinarySensorDeviceClass.GARAGE_DOOR),
+        (r"(?<!in)(?<!out)door(?!gang)|deur|entrance|\bentry|ingang", BinarySensorDeviceClass.DOOR),
+    )
 ]
 
 
 def guess_device_class(zone_name: str) -> BinarySensorDeviceClass | None:
     """Guess the device class based on the zone name."""
     for pattern, device_class in ZONE_NAME_DEVICE_CLASS_PATTERNS:
-        if re.search(pattern, zone_name):
+        if pattern.search(zone_name):
             return device_class
     return None
 
