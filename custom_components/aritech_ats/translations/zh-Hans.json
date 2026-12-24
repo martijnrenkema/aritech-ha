@@ -62,5 +62,22 @@
       "no_options": "此集成没有可配置的选项",
       "reauth_successful": "新凭据已保存"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "未连接到报警面板"
+    },
+    "arm_active_zones": {
+      "message": "无法布防，以下防区处于打开状态：{zones}"
+    },
+    "arm_faults": {
+      "message": "无法布防，以下防区存在故障：{zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "无法布防，以下防区已被禁用：{zones}"
+    },
+    "command_failed": {
+      "message": "报警面板未执行该命令：{error}"
+    }
   }
 }

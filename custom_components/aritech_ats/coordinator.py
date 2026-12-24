@@ -3,13 +3,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -35,6 +40,13 @@ _LOGGER = logging.getLogger(__name__)
 
 # HA 2026.8+ links devices by registry id (via_device_id); via_device is deprecated
 _SUPPORTS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
+
+# Errors that name the zones that block arming: translation key, key in the details
+ARM_BLOCKED_ERRORS = {
+    ErrorCode.ARM_ACTIVE_ZONES: ("arm_active_zones", "activeZones"),
+    ErrorCode.ARM_FAULTS: ("arm_faults", "faults"),
+    ErrorCode.ARM_INHIBITED: ("arm_inhibited_zones", "inhibitedZones"),
+}
 
 
 @dataclass
@@ -511,71 +523,85 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
     # CONTROL METHODS
     # =========================================================================
 
+    async def _async_command(
+        self, command: Callable[[AritechClient], Awaitable[Any]]
+    ) -> None:
+        """Send a command to the panel, with errors the user can understand."""
+        if not self._client or not self._connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="not_connected"
+            )
+        try:
+            await command(self._client)
+        except (AritechError, OSError) as err:
+            raise self._command_error(err) from err
+
+    def _command_error(self, err: Exception) -> HomeAssistantError:
+        """Turn a client error into an error message for the user."""
+        if isinstance(err, AritechError) and err.code in ARM_BLOCKED_ERRORS:
+            translation_key, details_key = ARM_BLOCKED_ERRORS[err.code]
+            names = {zone["number"]: zone["name"] for zone in self._data.zones}
+            # Some panels report the same zone many times
+            numbers = dict.fromkeys(
+                issue["objectNumber"] for issue in err.details.get(details_key, [])
+            )
+            if numbers:
+                return ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=translation_key,
+                    translation_placeholders={
+                        "zones": ", ".join(names.get(num) or str(num) for num in numbers)
+                    },
+                )
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="command_failed",
+            translation_placeholders={"error": str(err)},
+        )
+
     async def async_arm_area(self, area_num: int, mode: str = "full", force: bool = False) -> None:
         """Arm an area."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.arm_area(area_num, set_type=mode, force=force)
+        await self._async_command(lambda client: client.arm_area(area_num, set_type=mode, force=force))
 
     async def async_disarm_area(self, area_num: int) -> None:
         """Disarm an area."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.disarm_area(area_num)
+        await self._async_command(lambda client: client.disarm_area(area_num))
 
     async def async_inhibit_zone(self, zone_num: int) -> None:
         """Inhibit a zone."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.inhibit_zone(zone_num)
+        await self._async_command(lambda client: client.inhibit_zone(zone_num))
 
     async def async_uninhibit_zone(self, zone_num: int) -> None:
         """Uninhibit a zone."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.uninhibit_zone(zone_num)
+        await self._async_command(lambda client: client.uninhibit_zone(zone_num))
 
     async def async_activate_trigger(self, trigger_num: int) -> None:
         """Activate a trigger."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.activate_trigger(trigger_num)
+        await self._async_command(lambda client: client.activate_trigger(trigger_num))
 
     async def async_deactivate_trigger(self, trigger_num: int) -> None:
         """Deactivate a trigger."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.deactivate_trigger(trigger_num)
+        await self._async_command(lambda client: client.deactivate_trigger(trigger_num))
 
     async def async_lock_door(self, door_num: int) -> None:
         """Lock a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.lock_door(door_num)
+        await self._async_command(lambda client: client.lock_door(door_num))
 
     async def async_unlock_door(self, door_num: int) -> None:
         """Unlock a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.unlock_door(door_num)
+        await self._async_command(lambda client: client.unlock_door(door_num))
 
     async def async_unlock_door_standard_time(self, door_num: int) -> None:
         """Unlock a door for the standard configured time."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.unlock_door_standard_time(door_num)
+        await self._async_command(lambda client: client.unlock_door_standard_time(door_num))
 
     async def async_enable_door(self, door_num: int) -> None:
         """Enable a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.enable_door(door_num)
+        await self._async_command(lambda client: client.enable_door(door_num))
 
     async def async_disable_door(self, door_num: int) -> None:
         """Disable a door."""
-        if not self._client:
-            raise UpdateFailed("Not connected to panel")
-        await self._client.disable_door(door_num)
+        await self._async_command(lambda client: client.disable_door(door_num))
 
     # =========================================================================
     # DATA ACCESS

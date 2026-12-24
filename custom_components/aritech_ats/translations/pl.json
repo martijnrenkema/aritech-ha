@@ -62,5 +62,22 @@
       "no_options": "Ta integracja nie ma konfigurowalnych opcji",
       "reauth_successful": "Nowe dane logowania zostały zapisane"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Brak połączenia z centralą alarmową"
+    },
+    "arm_active_zones": {
+      "message": "Nie można uzbroić, te strefy są otwarte: {zones}"
+    },
+    "arm_faults": {
+      "message": "Nie można uzbroić, te strefy mają usterkę: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Nie można uzbroić, te strefy są zablokowane: {zones}"
+    },
+    "command_failed": {
+      "message": "Centrala alarmowa nie wykonała polecenia: {error}"
+    }
   }
 }

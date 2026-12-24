@@ -62,5 +62,22 @@
       "no_options": "Deze integratie heeft geen configureerbare opties",
       "reauth_successful": "De nieuwe inloggegevens zijn opgeslagen"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Geen verbinding met de alarmcentrale"
+    },
+    "arm_active_zones": {
+      "message": "Inschakelen lukt niet, deze zones staan open: {zones}"
+    },
+    "arm_faults": {
+      "message": "Inschakelen lukt niet, deze zones hebben een storing: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Inschakelen lukt niet, deze zones zijn overbrugd: {zones}"
+    },
+    "command_failed": {
+      "message": "De alarmcentrale heeft de opdracht niet uitgevoerd: {error}"
+    }
   }
 }

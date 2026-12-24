@@ -62,5 +62,22 @@
       "no_options": "This integration has no configurable options",
       "reauth_successful": "The new credentials have been saved"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Not connected to the alarm panel"
+    },
+    "arm_active_zones": {
+      "message": "Can't arm, these zones are open: {zones}"
+    },
+    "arm_faults": {
+      "message": "Can't arm, these zones have a fault: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Can't arm, these zones are inhibited: {zones}"
+    },
+    "command_failed": {
+      "message": "The alarm panel didn't carry out the command: {error}"
+    }
   }
 }

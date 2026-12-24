@@ -62,5 +62,22 @@
       "no_options": "Esta integración no tiene opciones configurables",
       "reauth_successful": "Se han guardado las nuevas credenciales"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Sin conexión con la central de alarma"
+    },
+    "arm_active_zones": {
+      "message": "No se puede armar, estas zonas están abiertas: {zones}"
+    },
+    "arm_faults": {
+      "message": "No se puede armar, estas zonas tienen un fallo: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "No se puede armar, estas zonas están inhibidas: {zones}"
+    },
+    "command_failed": {
+      "message": "La central de alarma no ha ejecutado la orden: {error}"
+    }
   }
 }

@@ -17,6 +17,8 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.data_entry_flow import FlowResultType
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -73,6 +75,15 @@ async def reload_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     """Reload a config entry and wait for it."""
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+def entity_id(hass: HomeAssistant, entry: MockConfigEntry, platform: str, suffix: str) -> str:
+    """Return the entity id that belongs to a unique id."""
+    result = er.async_get(hass).async_get_entity_id(
+        platform, DOMAIN, f"{entry.entry_id}_{suffix}"
+    )
+    assert result
+    return result
 
 
 def reauth_flows(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -189,3 +200,69 @@ async def test_reconnect_stops_when_credentials_are_refused(
     assert client.initialize.await_count == MAX_LOGIN_REJECTIONS
     assert coordinator.connected is False
     assert len(reauth_flows(hass)) == 1
+
+
+# =============================================================================
+# Commands
+# =============================================================================
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_class", "message"),
+    [
+        (
+            AritechError(
+                "Arm failed - active zones detected: zones 1, 1, 9",
+                code=ErrorCode.ARM_ACTIVE_ZONES,
+                details={"activeZones": [{"objectNumber": num} for num in (1, 1, 9)]},
+            ),
+            ServiceValidationError,
+            "Can't arm, these zones are open: Front Door, 9",
+        ),
+        (
+            AritechError(
+                "Arm failed - zone faults detected: zone 3",
+                code=ErrorCode.ARM_FAULTS,
+                details={"faults": [{"objectNumber": 3}]},
+            ),
+            ServiceValidationError,
+            "Can't arm, these zones have a fault: Kitchen Window",
+        ),
+        (
+            AritechError(
+                "Arm failed - active zones detected: (zones unknown)",
+                code=ErrorCode.ARM_ACTIVE_ZONES,
+                details={"activeZones": []},
+            ),
+            HomeAssistantError,
+            "didn't carry out the command: Arm failed - active zones detected",
+        ),
+        (
+            ConnectionResetError("Connection lost"),
+            HomeAssistantError,
+            "didn't carry out the command: Connection lost",
+        ),
+    ],
+)
+async def test_arm_errors_are_readable(
+    hass: HomeAssistant,
+    client: MagicMock,
+    error: Exception,
+    expected_class: type[HomeAssistantError],
+    message: str,
+) -> None:
+    """Test that the user sees why the panel didn't arm."""
+    entry = add_entry(hass)
+    await setup_entry(hass, entry)
+    client.arm_area.side_effect = error
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            "alarm_control_panel",
+            "alarm_arm_away",
+            {"entity_id": entity_id(hass, entry, "alarm_control_panel", "area_1")},
+            blocking=True,
+        )
+
+    assert type(exc_info.value) is expected_class
+    assert message in str(exc_info.value)

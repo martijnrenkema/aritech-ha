@@ -62,5 +62,22 @@
       "no_options": "Cette intégration n'a pas d'options configurables",
       "reauth_successful": "Les nouveaux identifiants ont été enregistrés"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Pas de connexion avec la centrale d'alarme"
+    },
+    "arm_active_zones": {
+      "message": "Armement impossible, ces zones sont ouvertes : {zones}"
+    },
+    "arm_faults": {
+      "message": "Armement impossible, ces zones sont en défaut : {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Armement impossible, ces zones sont inhibées : {zones}"
+    },
+    "command_failed": {
+      "message": "La centrale d'alarme n'a pas exécuté la commande : {error}"
+    }
   }
 }

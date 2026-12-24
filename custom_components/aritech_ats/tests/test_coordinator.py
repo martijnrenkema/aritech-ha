@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from aritech_client import AritechError, ErrorCode
@@ -415,14 +416,14 @@ async def test_coordinator_command_not_connected(hass: HomeAssistant) -> None:
     entry = create_mock_config_entry(hass)
     coordinator = AritechCoordinator(hass, entry)
 
-    with pytest.raises(UpdateFailed, match="Not connected to panel"):
-        await coordinator.async_arm_area(1)
-
-    with pytest.raises(UpdateFailed, match="Not connected to panel"):
-        await coordinator.async_disarm_area(1)
-
-    with pytest.raises(UpdateFailed, match="Not connected to panel"):
-        await coordinator.async_inhibit_zone(1)
+    for command in (
+        coordinator.async_arm_area,
+        coordinator.async_disarm_area,
+        coordinator.async_inhibit_zone,
+    ):
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await command(1)
+        assert exc_info.value.translation_key == "not_connected"
 
 
 async def test_coordinator_get_nonexistent_state(hass: HomeAssistant) -> None:

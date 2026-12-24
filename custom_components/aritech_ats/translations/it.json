@@ -62,5 +62,22 @@
       "no_options": "Questa integrazione non ha opzioni configurabili",
       "reauth_successful": "Le nuove credenziali sono state salvate"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Nessuna connessione con la centrale di allarme"
+    },
+    "arm_active_zones": {
+      "message": "Impossibile inserire, queste zone sono aperte: {zones}"
+    },
+    "arm_faults": {
+      "message": "Impossibile inserire, queste zone hanno un guasto: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Impossibile inserire, queste zone sono inibite: {zones}"
+    },
+    "command_failed": {
+      "message": "La centrale di allarme non ha eseguito il comando: {error}"
+    }
   }
 }

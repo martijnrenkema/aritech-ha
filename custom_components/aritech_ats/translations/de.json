@@ -62,5 +62,22 @@
       "no_options": "Diese Integration hat keine konfigurierbaren Optionen",
       "reauth_successful": "Die neuen Zugangsdaten wurden gespeichert"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Keine Verbindung zur Alarmanlage"
+    },
+    "arm_active_zones": {
+      "message": "Scharfschalten nicht möglich, diese Zonen sind offen: {zones}"
+    },
+    "arm_faults": {
+      "message": "Scharfschalten nicht möglich, diese Zonen haben eine Störung: {zones}"
+    },
+    "arm_inhibited_zones": {
+      "message": "Scharfschalten nicht möglich, diese Zonen sind gesperrt: {zones}"
+    },
+    "command_failed": {
+      "message": "Die Alarmanlage hat den Befehl nicht ausgeführt: {error}"
+    }
   }
 }
