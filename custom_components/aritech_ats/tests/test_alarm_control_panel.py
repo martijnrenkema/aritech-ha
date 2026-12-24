@@ -107,7 +107,7 @@ class TestAritechAlarmControlPanel:
         assert panel._area_number == 1
         assert panel._area_name == "Test Area"
         assert panel._attr_unique_id == "test_entry_id_area_1"
-        assert panel._attr_name == "Test Area"
+        assert panel.name is None
 
     def test_available_when_connected(self) -> None:
         """Test entity is available when coordinator is connected."""

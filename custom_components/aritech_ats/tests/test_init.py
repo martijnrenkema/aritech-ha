@@ -18,7 +18,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.data_entry_flow import FlowResultType
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry, mock_restore_cache
@@ -328,3 +328,35 @@ async def test_diagnostics_contain_no_private_data(
         "Test Panel", "Front Door", "Ground Floor", MOCK_HOST, MOCK_PIN, MOCK_ENCRYPTION_KEY,
     ):
         assert private not in str(diagnostics)
+
+
+# =============================================================================
+# Devices and names
+# =============================================================================
+
+
+async def test_area_name_is_not_repeated(hass: HomeAssistant, client: MagicMock) -> None:
+    """Test that an area is called 'Ground Floor', not 'Ground Floor Ground Floor'."""
+    entry = add_entry(hass)
+    await setup_entry(hass, entry)
+
+    panel = entity_id(hass, entry, "alarm_control_panel", "area_1")
+    assert hass.states.get(panel).name == "Ground Floor"
+
+
+async def test_devices_are_linked_to_the_panel(
+    hass: HomeAssistant, client: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Test that zones hang under the panel, without using a deprecated parameter."""
+    entry = add_entry(hass)
+    await setup_entry(hass, entry)
+
+    devices = {
+        identifier: device
+        for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        for _domain, identifier in device.identifiers
+    }
+    panel = devices.pop(entry.entry_id)
+    assert devices[f"{entry.entry_id}_zone_1"].via_device_id == panel.id
+    assert all(device.via_device_id == panel.id for device in devices.values())
+    assert "deprecated" not in caplog.text
