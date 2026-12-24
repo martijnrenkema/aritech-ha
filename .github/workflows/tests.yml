@@ -8,19 +8,36 @@ on:
 
 jobs:
   test:
+    name: Home Assistant ${{ matrix.home-assistant }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported version, keep in sync with hacs.json and the README
+          - home-assistant: "2024.11"
+            python-version: "3.12"
+            packages: "pytest-homeassistant-custom-component==0.13.184 josepy<2"
+          - home-assistant: "latest"
+            python-version: "3.14"
+            packages: "pytest-homeassistant-custom-component"
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
+        env:
+          PACKAGES: ${{ matrix.packages }}
         run: |
-          pip install -r custom_components/aritech_ats/requirements-test.txt
-          pip install aritech-client
+          # shellcheck disable=SC2086
+          pip install $PACKAGES -r custom_components/aritech_ats/requirements-test.txt
+          # Home Assistant pins this dependency in its own constraints file, which pip doesn't use
+          constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
+          pip install -c "$constraints" habluetooth
 
       - name: Run tests
         run: |

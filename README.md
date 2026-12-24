@@ -101,10 +101,12 @@ aritech_client (PyPI library)
 - **Thread safety**: aritech_client callbacks can arrive from background threads — all callbacks use `call_soon_threadsafe` to safely schedule on the event loop
 - **Unified state handler**: A single `_handle_state_change` method processes all entity type updates
 - **Reconnect with exponential backoff**: 5s → 120s delay, with proper task cancellation on unload
+- **Refused requests**: when the panel refuses a single request, all states are read again over the same connection instead of reconnecting
+- **Refused logins**: after three refused logins in a row the integration stops trying and Home Assistant asks for new credentials
 
 ## Requirements
 
-- Home Assistant 2024.1 or newer
+- Home Assistant 2024.11 or newer
 - Aritech panel with network connectivity (IP module)
 - Panel encryption key and PIN code (x000 / x500) or username/password (x700)
 
