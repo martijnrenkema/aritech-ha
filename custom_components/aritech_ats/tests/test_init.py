@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -106,6 +106,32 @@ async def test_setup_and_unload(hass: HomeAssistant, client: MagicMock) -> None:
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+    client.disconnect.assert_awaited_once()
+
+
+async def test_log_out_when_home_assistant_stops(
+    hass: HomeAssistant, client: MagicMock
+) -> None:
+    """Test that stopping Home Assistant doesn't leave a session open on the panel."""
+    await setup_entry(hass, add_entry(hass))
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+
+    client.disconnect.assert_awaited_once()
+
+
+async def test_log_out_when_setup_fails_after_connecting(
+    hass: HomeAssistant, client: MagicMock
+) -> None:
+    """Test that a failed setup doesn't leave a session open on the panel."""
+    entry = add_entry(hass)
+    with patch.object(
+        hass.config_entries, "async_forward_entry_setups", side_effect=RuntimeError("boom")
+    ):
+        await setup_entry(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
     client.disconnect.assert_awaited_once()
 
 
