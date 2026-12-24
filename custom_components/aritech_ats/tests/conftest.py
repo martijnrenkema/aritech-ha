@@ -267,6 +267,8 @@ def create_mock_client(is_x700: bool = False) -> MagicMock:
     client.unlock_door_standard_time = AsyncMock()
     client.enable_door = AsyncMock()
     client.disable_door = AsyncMock()
+    for kind in ("area", "zone", "output", "trigger", "door", "filter"):
+        setattr(client, f"get_{kind}_states", AsyncMock(return_value=[]))
 
     # Panel info
     client.panel_model = "ATS4700" if is_x700 else "ATS4500"
@@ -286,6 +288,8 @@ def create_mock_monitor() -> MagicMock:
     """
     monitor = MagicMock()
     monitor.stop = MagicMock()
+    for kind in ("area", "zone", "output", "trigger", "door", "filter"):
+        setattr(monitor, f"{kind}_states", {})
 
     # Capture the on_initialized handler so start() can fire it
     monitor._initialized_handler = None

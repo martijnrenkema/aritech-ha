@@ -13,7 +13,8 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from aritech_client import AritechClient, AritechMonitor, ChangeEvent, InitializedEvent
+from aritech_client import AritechClient, AritechError, AritechMonitor, ErrorCode
+from aritech_client import ChangeEvent, InitializedEvent
 from aritech_client import AreaState, ZoneState, OutputState, TriggerState, DoorState, FilterState
 
 from .const import (
@@ -83,6 +84,8 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         self._connected = False
         self._shutting_down = False
         self._reconnect_task: asyncio.Task | None = None
+        self._resync_task: asyncio.Task | None = None
+        self._resync_needed = False
         self.panel_device_id: str | None = None
 
         # Reconnection backoff settings
@@ -239,6 +242,10 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         client, self._client = self._client, None
         self._connected = False
 
+        if self._resync_task:
+            self._resync_task.cancel()
+            self._resync_task = None
+
         if monitor:
             try:
                 monitor.stop()
@@ -305,8 +312,7 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
 
         @self._monitor.on_error
         def handle_error(error: Exception) -> None:
-            _LOGGER.error("Aritech monitor error: %s", error)
-            self.hass.loop.call_soon_threadsafe(self._handle_connection_lost, client)
+            self.hass.loop.call_soon_threadsafe(self._handle_monitor_error, client, error)
 
         if self._client:
             @self._client.on_connection_lost
@@ -350,6 +356,66 @@ class AritechCoordinator(DataUpdateCoordinator[AritechData]):
         self._connected = False
         self.async_set_updated_data(self._data)
         self._schedule_reconnect()
+
+    @callback
+    def _handle_monitor_error(self, client: AritechClient | None, error: Exception) -> None:
+        """Handle an error while the monitor was processing a change.
+
+        When the panel refuses a single request the connection still works, so
+        dropping it would only make every entity unavailable. The change that was
+        being processed is lost though, so all states are read again.
+        """
+        if self._shutting_down or client is not self._client:
+            return
+        if not (isinstance(error, AritechError) and error.code == ErrorCode.PANEL_ERROR):
+            _LOGGER.error("Aritech monitor error: %s", error)
+            self._handle_connection_lost(client)
+            return
+
+        _LOGGER.warning("Panel refused a request, reading all states again: %s", error)
+        self._resync_needed = True
+        if self._resync_task is None or self._resync_task.done():
+            self._resync_task = self.hass.async_create_background_task(
+                self._async_resync(), name=f"{DOMAIN}_resync"
+            )
+
+    async def _async_resync(self) -> None:
+        """Read the state of every entity again, over the existing connection."""
+        client, monitor, data = self._client, self._monitor, self._data
+        if not client or not monitor:
+            return
+
+        # Areas and zones come first: without them the alarm state can't be trusted
+        sources = [
+            ("area", True, data.areas, client.get_area_states, data.area_states, monitor.area_states),
+            ("zone", True, data.zones, client.get_zone_states, data.zone_states, monitor.zone_states),
+            ("output", False, data.outputs, client.get_output_states, data.output_states, monitor.output_states),
+            ("trigger", False, data.triggers, client.get_trigger_states, data.trigger_states, monitor.trigger_states),
+            ("door", False, data.doors, client.get_door_states, data.door_states, monitor.door_states),
+            ("filter", False, data.filters, client.get_filter_states, data.filter_states, monitor.filter_states),
+        ]
+
+        while self._resync_needed:
+            self._resync_needed = False
+            for name, required, items, get_states, states, monitor_states in sources:
+                if not items:
+                    continue
+                try:
+                    results = await get_states([item["number"] for item in items])
+                except Exception as err:  # noqa: BLE001
+                    refused = isinstance(err, AritechError) and err.code == ErrorCode.PANEL_ERROR
+                    if required or not refused:
+                        _LOGGER.error("Reading %s states failed, reconnecting: %s", name, err)
+                        self._handle_connection_lost(client)
+                        return
+                    _LOGGER.warning("Panel refused to report %s states: %s", name, err)
+                    continue
+                for result in results:
+                    state = {"state": result.state, "raw_hex": result.raw_hex}
+                    states[result.number] = state
+                    # The monitor only reports differences with its own copy
+                    monitor_states[result.number] = dict(state)
+            self.async_set_updated_data(data)
 
     @callback
     def _handle_state_change(
