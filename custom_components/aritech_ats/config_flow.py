@@ -191,16 +191,17 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            # Outside the try block: the abort is an exception that must reach
+            # the flow manager. Checked first to avoid a needless panel login.
+            await self.async_set_unique_id(user_input[CONF_HOST], raise_on_progress=False)
+            self._abort_if_unique_id_configured()
+
             try:
                 user_input[CONF_ENCRYPTION_KEY] = user_input[CONF_ENCRYPTION_KEY].strip()
 
                 # Validate connection and detect panel type
                 self._panel_info = await validate_connection(self.hass, user_input)
                 self._connection_data = user_input
-
-                # Check if already configured
-                await self.async_set_unique_id(user_input[CONF_HOST])
-                self._abort_if_unique_id_configured()
 
                 # Route to appropriate auth step based on panel type
                 if self._panel_info["is_x700"]:
