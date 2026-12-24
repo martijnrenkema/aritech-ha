@@ -16,12 +16,12 @@ import pytest
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.data_entry_flow import FlowResultType
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, mock_restore_cache
 
 from aritech_client import AritechError, ErrorCode
 
@@ -266,3 +266,40 @@ async def test_arm_errors_are_readable(
 
     assert type(exc_info.value) is expected_class
     assert message in str(exc_info.value)
+
+
+# =============================================================================
+# Force arm
+# =============================================================================
+
+
+async def test_force_arm_survives_reload_while_disconnected(
+    hass: HomeAssistant, client: MagicMock
+) -> None:
+    """Test that force arm isn't switched off by a restart during a connection loss."""
+    entry = add_entry(hass)
+    await setup_entry(hass, entry)
+    switch = entity_id(hass, entry, "switch", "area_1_force_arm")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+
+    hass.data[DOMAIN][entry.entry_id]._handle_connection_lost()
+    assert hass.states.get(switch).state == "unavailable"
+    await reload_entry(hass, entry)
+
+    assert hass.states.get(switch).state == "on"
+    assert hass.data[DOMAIN][entry.entry_id].get_force_arm(1) is True
+
+
+async def test_force_arm_restores_state_of_older_version(
+    hass: HomeAssistant, client: MagicMock
+) -> None:
+    """Test that the setting is kept when updating from a version without extra data."""
+    entry = add_entry(hass)
+    switch = er.async_get(hass).async_get_or_create(
+        "switch", DOMAIN, f"{entry.entry_id}_area_1_force_arm", config_entry=entry
+    ).entity_id
+    mock_restore_cache(hass, [State(switch, "on")])
+
+    await setup_entry(hass, entry)
+
+    assert hass.states.get(switch).state == "on"
